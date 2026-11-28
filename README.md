@@ -4,6 +4,8 @@
 
 An automated, repeatable, CI-ready **Visual Benchmark Factory & VLM Evaluation Harness** that programmatically generates enterprise visual reasoning exams with **100% oracle-verified ground truth**, stress-tests Vision-Language Models under clean and real-world degraded conditions, and outputs statistically rigorous executive reports.
 
+---
+
 ## Sample Generated Visuals (100% Programmatic, Verified Ground Truth)
 
 | Financial Charts (Target SLA Line) | System Flowcharts (Offline Node Pathfinding) |
@@ -16,66 +18,184 @@ An automated, repeatable, CI-ready **Visual Benchmark Factory & VLM Evaluation H
 
 ---
 
-## Core Architecture (5 Industry Pillars)
+## Prerequisites
 
-1. **4 Pluggable Enterprise Visual Domains (`src/domains/`):**
-   - **`charts`**: Grouped bar, multi-line, stacked bar, and horizontal bar charts with dashed SLA/Target reference lines, unlabeled axes, and close-hue Hard palettes.
-   - **`flowcharts`**: Layered directed system DAGs (`LR`/`TB`), branching decision indicators (`◇`), collision-free edge weights, outer skip-arcs, and red `[OFFLINE]` constrained pathfinding.
-   - **`floorplans`**: 2D architectural blueprints with quarter-circle door-swing arcs, North compass, scale bar, solid walls vs. green doorways, room areas, and `RESTRICTED` Red Zones.
-   - **`ui_screens`**: Full multi-pane SaaS billing dashboards (left sidebar nav, KPI cards, tables, status badges) with planted arithmetic, badge contradiction, visual overlap, and clipped-text QA defects.
-2. **Real-World Robustness Perturbation Engine (`src/perturb.py`):**
-   - Evaluates models on the exact same tasks across `clean`, `compressed` (aggressive JPEG + downscale simulating Slack/WhatsApp screenshots), and `scan_noise` (tilt, Gaussian blur, low contrast, diagonal watermark, sensor grain) to measure **Robustness Drop ($\Delta$ Accuracy)**.
-3. **Engineering-Grade Statistics, Cost Pareto & CI Gating (`src/analyzer.py`):**
-   - **95% Wilson Confidence Intervals**, **p50/p95 latency**, estimated **USD cost per 1,000 tasks**, **cost per correct answer**, **baseline regression diffs (`--compare-baseline`)**, and **CI accuracy gates (`--min-accuracy`)**.
-4. **Independent Ground-Truth Oracle Audit & SHA-256 Disk Cache (`src/oracle.py`, `src/cache.py`):**
-   - Re-verifies every ground-truth answer directly from its saved JSON `scene_graph` (0% generator labeling bugs).
-   - Content-addressed response cache makes interrupted runs and re-grading **\$0** for already-completed calls.
-5. **YAML Benchmark Suites & Offline Executive HTML Dashboard (`configs/`, `src/reporter.py`):**
-   - Version-controlled presets (`configs/quick_smoke.yaml`, `configs/enterprise_benchmark.yaml`) plus standalone `report.html` with inline SVG domain charts, executive findings, and a filterable visual Failure Inspector.
+- **Python 3.10+** (tested on Python 3.12)
+- **No GPU, no Docker, and no API key required** for image generation, sanity/oracle verification, or offline end-to-end testing.
+- *(Optional)* A free **Google AI Studio API key** (`GEMINI_API_KEY`) — or OpenAI / OpenRouter / Groq key — only when evaluating live Vision-Language Models.
 
 ---
 
-## Quick Start
+## Step-by-Step Setup (Copy & Paste)
 
-### 1. Setup
+### 1. Clone the Repository
+```bash
+git clone https://github.com/cyberdarwan/visual-evals.git
+cd visual-evals
+```
+
+### 2. Create a Virtual Environment & Install Dependencies
+
+**macOS / Linux:**
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
 ```
 
-### 2. Zero-Config Default Run (\$0 Offline)
-```bash
-python run_factory.py
+**Windows (PowerShell):**
+```powershell
+python -m venv .venv
+.venv\Scripts\Activate.ps1
+pip install -r requirements.txt
 ```
 
-### 3. Run Preset YAML Benchmark Suites
-```bash
-# Fast 12-task CI smoke check
-python run_factory.py --config configs/quick_smoke.yaml
-
-# Full 72-task robustness benchmark (clean + compressed + scan_noise)
-python run_factory.py --config configs/enterprise_benchmark.yaml --output-dir runs/enterprise_v2
-```
-
-### 4. Evaluate Real Vision-Language Models (Live API)
-Copy `.env.example` to `.env` and set your key (e.g., free `GEMINI_API_KEY` from Google AI Studio):
-```bash
-cp .env.example .env
-python run_factory.py --seed 42 --cache --models gemini:gemini-2.5-flash gemini:gemini-2.5-flash-lite
-```
-Compare across providers + test real-world robustness:
-```bash
-python run_factory.py --seed 42 --perturb clean scan_noise --cache \
-  --models gemini:gemini-2.5-flash openrouter:qwen/qwen2.5-vl-72b-instruct
-```
-
-### 5. CI/CD Regression Gate
-```bash
-python run_factory.py --seed 42 --compare-baseline runs/seed_42/grades.jsonl --min-accuracy 70
-```
-
-### 6. Automated Validation Suite
+### 3. Verify Installation (Automated Test Suite)
 ```bash
 pytest -v
 ```
+Expected output: **`8 passed`** — verifying determinism, visual/question variation, sanity gates, independent Oracle ground-truth audit, image perturbations, SHA-256 disk caching, 95% Wilson CI, cost accounting, baseline regression diff, and YAML configs.
+
+---
+
+## Running Benchmarks
+
+### 1. Zero-Config Offline Run (\$0, No API Key Required)
+```bash
+python run_factory.py
+```
+This runs the full 4-stage pipeline with sensible defaults (`--seed 42`, all 4 domains, Easy/Medium/Hard, 24 clean tasks, `mock-strong` vs. `mock-weak`) and saves all artifacts to `runs/seed_42/`.
+
+Open `runs/seed_42/report.html` in any web browser to explore the interactive leaderboard, domain accuracy chart, failure modes, and filterable visual Failure Inspector.
+
+### 2. Generate a Fresh Unseen Exam (Change `--seed`)
+```bash
+python run_factory.py --seed 99 --tasks-per-difficulty 2
+```
+Same `--seed` always produces identical tasks and ground truth; any new `--seed` creates a brand-new unseen exam (zero data contamination).
+
+### 3. Run Preset YAML Benchmark Suites
+```bash
+# Fast 12-task CI smoke suite
+python run_factory.py --config configs/quick_smoke.yaml
+
+# Full 72-task enterprise robustness suite (24 clean + 24 compressed + 24 scan_noise)
+python run_factory.py --config configs/enterprise_benchmark.yaml --output-dir runs/enterprise_v2
+```
+*(Any CLI flag passed alongside `--config` overrides the YAML value — e.g. `--config configs/quick_smoke.yaml --seed 123`.)*
+
+### 4. Evaluate Real Vision-Language Models (Live API)
+1. Copy the environment template and add your API key:
+   ```bash
+   cp .env.example .env
+   ```
+   Edit `.env` and add at least one key (e.g., a free `GEMINI_API_KEY` from [Google AI Studio](https://aistudio.google.com/apikey)):
+   ```env
+   GEMINI_API_KEY=your_key_here
+   ```
+2. Run a live 2-model comparison (48 API calls for 24 tasks × 2 models; `--cache` saves responses to disk so interrupted runs resume at \$0):
+   ```bash
+   python run_factory.py --seed 42 --cache \
+     --models gemini:gemini-2.5-flash gemini:gemini-2.5-flash-lite
+   ```
+3. Compare across providers + measure real-world robustness drop:
+   ```bash
+   python run_factory.py --seed 42 --perturb clean scan_noise --cache \
+     --models gemini:gemini-2.5-flash openrouter:qwen/qwen2.5-vl-72b-instruct
+   ```
+   Supported `--models` prefixes:
+   - `mock-strong`, `mock-weak` (offline \$0 testing)
+   - `gemini:<model_id>` (uses `GEMINI_API_KEY`)
+   - `openai:<model_id>` (uses `OPENAI_API_KEY`)
+   - `openrouter:<model_id>` (uses `OPENROUTER_API_KEY`)
+   - `groq:<model_id>` (uses `GROQ_API_KEY`)
+
+### 5. CI/CD Regression Gate
+Compare a new run against a saved baseline and fail with exit code `2` if accuracy drops below your threshold:
+```bash
+python run_factory.py --seed 42 \
+  --compare-baseline runs/seed_42/grades.jsonl \
+  --min-accuracy 70
+```
+
+---
+
+## CLI Options Reference
+
+| Flag | Default | Description |
+| :--- | :--- | :--- |
+| `--config <path>` | None | Load preset settings from a YAML file (`configs/*.yaml`) |
+| `--seed <int>` | `42` | Deterministic seed for reproducible or fresh unseen exams |
+| `--domains <list>` | All 4 | Subset of `charts`, `flowcharts`, `floorplans`, `ui_screens` |
+| `--difficulties <list>` | `easy medium hard` | Subset of difficulty tiers to generate |
+| `--tasks-per-difficulty <int>` | `2` | Number of tasks per `(domain, difficulty)` slot |
+| `--perturb <list>` | `clean` | Real-world stress modes: `clean`, `compressed`, `scan_noise` |
+| `--models <list>` | `mock-strong mock-weak` | Models to evaluate (`provider:model_id` or mock) |
+| `--cache` | Off | Enable SHA-256 disk response cache (`cache/predictions_cache.json`) |
+| `--delay <float>` | `2.0` | Polite delay (seconds) between live API calls per model |
+| `--compare-baseline <path>` | None | Compare against a prior `grades.jsonl` to list regressions/improvements |
+| `--min-accuracy <float>` | None | CI gate: exit with code `2` if top model accuracy < threshold |
+| `--generate-only` | Off | Generate tasks & run sanity/oracle gates without calling VLMs |
+| `--output-dir <path>` | `runs/seed_<seed>` | Custom directory for generated images, logs, and reports |
+
+---
+
+## Output Artifacts Explained
+
+Every run creates a self-contained folder (e.g., `runs/seed_42/`):
+
+| File / Folder | Purpose |
+| :--- | :--- |
+| `images/*.png` | High-resolution programmatic PNGs (plus perturbed variants if `--perturb` is used) |
+| `report.html` | **Standalone interactive executive dashboard** (offline inline SVG charts, 95% CI, Cost/1K, Robustness $\Delta$, filterable Failure Inspector) |
+| `summary.md` | Clean Markdown executive report ready for PRs, docs, or hackathon submissions |
+| `tasks.jsonl` | Every task's question, exact ground truth, variant tags, and full JSON `scene_graph` |
+| `sanity.json` | Automated image sanity gate + independent Oracle ground-truth audit results |
+| `predictions.jsonl` | Raw VLM responses, parsed answers, latency, and token counts |
+| `grades.jsonl` | Per-task pass/fail grade, numeric error, estimated USD cost, and failure mode |
+| `analysis.json` | Full aggregated metrics JSON (95% Wilson CI, p50/p95 latency, failure taxonomy, executive findings) |
+
+---
+
+## Architecture & Project Structure
+
+```text
+visual-evals/
+├── run_factory.py                  # Single-command CLI entrypoint
+├── configs/
+│   ├── quick_smoke.yaml            # 12-task fast CI smoke preset
+│   └── enterprise_benchmark.yaml   # 72-task clean + compressed + scan_noise preset
+├── samples/                        # Sample generated PNGs & evaluation summary
+├── src/
+│   ├── schema.py                   # VisualTask, ModelPrediction, GradeResult dataclasses
+│   ├── sanity.py                   # Automated image & schema quality gates
+│   ├── oracle.py                   # Independent scene-graph ground-truth verifier
+│   ├── perturb.py                  # Deterministic JPEG compression & scan-noise engine
+│   ├── cache.py                    # SHA-256 content-addressed prediction cache
+│   ├── evaluator.py                # VLM runner, USD cost estimator, deterministic grader
+│   ├── analyzer.py                 # 95% Wilson CI, p50/p95 latency, robustness drop, baseline diff
+│   ├── reporter.py                 # JSONL traces, Markdown summary, offline SVG HTML dashboard
+│   ├── domains/                    # Pluggable visual task generators (@register_domain)
+│   │   ├── base.py                 # DomainGenerator base class & plugin registry
+│   │   ├── charts.py               # Financial & business charts (4 chart types + SLA Target line)
+│   │   ├── flowcharts.py           # System DAGs (LR/TB, decision badges, OFFLINE pathfinding)
+│   │   ├── floorplans.py           # 2D architectural blueprints (door arcs, compass, Red Zones)
+│   │   └── ui_screens.py           # SaaS billing dashboards (sidebar, math/badge/overlap/clipped QA)
+│   └── models/                     # VLM API adapters
+│       ├── base.py                 # Standardized prompt & FINAL_ANSWER extractor
+│       ├── mock_vlm.py             # Offline deterministic mock VLMs
+│       ├── gemini_vlm.py           # Google Gemini SDK adapter
+│       └── openai_compat.py        # OpenAI / OpenRouter / Groq compatible adapter
+└── tests/
+    └── test_factory.py             # 8-test automated pytest validation suite
+```
+
+### Extending with a New Visual Domain
+Because domains are pluggable via `@register_domain`, adding a 5th domain (e.g., scanned receipts or medical lab tables) only requires creating a single file in `src/domains/` inheriting from `DomainGenerator` and importing it in `src/domains/__init__.py`.
+
+---
+
+## Tool & Model Disclosures
+- **Image & Ground-Truth Generation:** 100% deterministic Python (`matplotlib`, `Pillow`, `networkx`, `numpy`). No text-to-image diffusion models are used, guaranteeing \$0 rendering cost and mathematically exact ground truth verified by `src/oracle.py`.
+- **Grading:** 100% deterministic rule-based Python grading (no LLM-as-a-Judge variance).
+- **VLM APIs:** Official `google-genai` SDK and `openai` SDK (supporting OpenAI, OpenRouter, and Groq).
