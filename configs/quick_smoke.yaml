@@ -1,0 +1,19 @@
+# Fast CI smoke test suite (12 clean tasks across all 4 domains x 3 difficulties)
+seed: 42
+domains:
+  - charts
+  - flowcharts
+  - floorplans
+  - ui_screens
+difficulties:
+  - easy
+  - medium
+  - hard
+tasks_per_difficulty: 1
+perturbations:
+  - clean
+models:
+  - mock-strong
+  - mock-weak
+use_cache: true
+delay: 1.5

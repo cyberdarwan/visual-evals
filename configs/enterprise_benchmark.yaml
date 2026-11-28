@@ -1,0 +1,21 @@
+# Full Enterprise Robustness Benchmark (24 clean + 24 compressed + 24 scan_noise = 72 visual tasks)
+seed: 42
+domains:
+  - charts
+  - flowcharts
+  - floorplans
+  - ui_screens
+difficulties:
+  - easy
+  - medium
+  - hard
+tasks_per_difficulty: 2
+perturbations:
+  - clean
+  - compressed
+  - scan_noise
+models:
+  - mock-strong
+  - mock-weak
+use_cache: true
+delay: 2.0
