@@ -14,7 +14,20 @@ An automated, repeatable, CI-ready **Visual Benchmark Factory & VLM Evaluation H
 | **2D Architectural Floor Plans (Red Zones)** | **Enterprise UI QA (Clean vs. Scan Noise)** |
 | ![Floor Plan Sample](samples/floorplans_sample.png) | ![UI Screen Sample](samples/ui_screens_sample.png) |
 
-> See [samples/sample_summary.md](samples/sample_summary.md) for a sample 72-task robustness evaluation report (including `scan_noise` perturbation like [`samples/ui_screens_scan_noise.png`](samples/ui_screens_scan_noise.png)).
+> See **[samples/real_multi_vlm_summary.md](samples/real_multi_vlm_summary.md)** for the full live 3-model open-source VLM evaluation report (`seed=42`, 0 API errors), and [samples/sample_summary.md](samples/sample_summary.md) for the 72-task robustness stress test (including `scan_noise` like [`samples/ui_screens_scan_noise.png`](samples/ui_screens_scan_noise.png)).
+
+### Live 3-Model Open-Source VLM Findings (`seed=42`, 24 Tasks × 3 Models = 72 Real Calls)
+
+| Model | Overall (95% CI) | Charts | Flowcharts | Floor Plans | UI Screens | p50 Latency |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `groq:qwen/qwen3.8-27b` | **66.7%** (46.7–82.0%) | **100.0%** | 33.3% | **66.7%** | 66.7% | 18.1s |
+| `openrouter:particle-ai/particle-1:free` | **58.3%** (38.8–75.5%) | 83.3% | 33.3% | 16.7% | **100.0%** | **1.17s** |
+| `openrouter:nvidia/nemotron-3.5-super-vl:free` | **50.0%** (31.4–68.6%) | 66.7% | 33.3% | 33.3% | 66.7% | 3.73s |
+
+**Key Real-World Takeaways:**
+- **Complementary strengths:** `qwen3.8-27b` leads overall & aces Charts (100%), while `particle-1` is **15× faster** and aces Enterprise UI Screens (100%, including Hard invoice reconciliation).
+- **Universal bottleneck:** All 3 models scored **33.3% on System Flowcharts**, confirming weighted directed pathfinding with crossing edges remains a major VLM failure mode.
+- **Token-budget exhaustion:** Under a strict 512-token latency SLA, reasoning-heavy models (`nemotron-3.5-super-vl`, `particle-1`) frequently exhaust their thinking budget on Hard spatial/graph tasks before emitting `FINAL_ANSWER:`.
 
 ---
 
