@@ -63,6 +63,7 @@ class OpenAICompatVLMAdapter(VLMAdapter):
                 resp = self._client.chat.completions.create(
                     model=self.model_id,
                     temperature=0.0,
+                    max_tokens=512,
                     messages=[
                         {
                             "role": "user",
@@ -94,7 +95,9 @@ class OpenAICompatVLMAdapter(VLMAdapter):
             except Exception as exc:
                 last_error = str(exc)
                 if attempt < self.max_retries - 1:
-                    time.sleep(min(15.0, (2 ** attempt) * 2.5))
+                    is_429 = "429" in last_error or "rate_limit" in last_error.lower()
+                    wait_s = (35.0 * (attempt + 1)) if is_429 else min(15.0, (2 ** attempt) * 2.5)
+                    time.sleep(wait_s)
 
         latency_ms = round((time.perf_counter() - t0) * 1000, 2)
         return ModelPrediction(
