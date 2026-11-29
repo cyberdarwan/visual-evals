@@ -100,7 +100,7 @@ class OpenAICompatVLMAdapter(VLMAdapter):
                 )
             except Exception as exc:
                 last_error = str(exc)
-                if any(code in last_error for code in ("401", "403", "invalid_api_key")):
+                if any(code in last_error for code in ("401", "403", "invalid_api_key", "free-models-per-day")):
                     break
                 if attempt < self.max_retries - 1:
                     is_429 = "429" in last_error or "rate_limit" in last_error.lower()
