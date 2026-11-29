@@ -18,15 +18,18 @@ class MockVLMAdapter(VLMAdapter):
         "mock-weak": {"easy": 0.75, "medium": 0.45, "hard": 0.25},
     }
 
-    def __init__(self, model_name: str = "mock-strong") -> None:
+    def __init__(self, model_name: str = "mock-strong", max_tokens: int = 4096) -> None:
         self.model_name = model_name
+        self.max_tokens = max_tokens
         self.rates = self.PROFILES.get(model_name, self.PROFILES["mock-strong"])
 
     def predict(self, task: VisualTask) -> ModelPrediction:
         t0 = time.perf_counter()
         key = f"{self.model_name}:{task.task_id}".encode("utf-8")
         rng = random.Random(int(hashlib.sha256(key).hexdigest()[:16], 16))
-        perturb_penalty = {"clean": 0.0, "compressed": 0.06, "scan_noise": 0.14}.get(task.perturbation, 0.0)
+        perturb_penalty = {"clean": 0.0, "compressed": 0.06, "scan_noise": 0.14, "phone_photo": 0.12}.get(
+            task.perturbation, 0.0
+        )
         p_correct = max(0.05, self.rates[task.difficulty] - perturb_penalty)
 
         if rng.random() < p_correct:
@@ -45,6 +48,8 @@ class MockVLMAdapter(VLMAdapter):
             latency_ms=latency_ms,
             prompt_tokens=620,
             completion_tokens=28,
+            finish_reason="stop",
+            max_tokens=self.max_tokens,
         )
 
     @staticmethod

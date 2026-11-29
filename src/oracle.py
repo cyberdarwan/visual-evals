@@ -1,7 +1,7 @@
 """Independent Ground-Truth Oracle Verifier.
 
 Re-computes ground truth purely from each task's saved JSON scene_graph to guarantee
-0% generator labeling bugs across all 4 domains.
+0% generator labeling bugs across all 4 domains and all v3 visual archetypes.
 """
 
 from __future__ import annotations
@@ -35,6 +35,33 @@ def verify_task_oracle(task: VisualTask) -> tuple[bool, str]:
 
 
 def _verify_flowchart(task: VisualTask, sg: dict) -> tuple[bool, str]:
+    if sg.get("archetype") == "decision_diamond":
+        inp = sg["inputs"]
+        thr = sg["thresholds"]
+        w = sg["weights"]
+        diff = sg["difficulty"]
+        ms = w["start"]
+        if inp["amount"] > thr["amount"]:
+            ms += w["d1_y"]
+            if inp["risk"] >= thr["risk"]:
+                ms += w["d2a_y"]
+                outcome = "Escalate Hold"
+            else:
+                ms += w["d2a_n"]
+                outcome = "Manual Review"
+        else:
+            ms += w["d1_n"]
+            if inp["vip"] == "Yes" or (diff == "hard" and inp["score"] >= thr["score"]):
+                ms += w["d2b_y"]
+                outcome = "VIP Fast-Track"
+            else:
+                ms += w["d2b_n"]
+                outcome = "Auto Approve"
+
+        expected = str(ms) if task.answer_type == "integer" else outcome
+        ok = expected == str(task.ground_truth)
+        return ok, "ok" if ok else f"Decision-diamond oracle mismatch: expected {expected}, got {task.ground_truth}"
+
     G = nx.DiGraph()
     for n in sg["nodes"]:
         G.add_node(n)
@@ -75,12 +102,10 @@ def _verify_floorplan(task: VisualTask, sg: dict) -> tuple[bool, str]:
         return ok, "ok" if ok else f"Floorplan area mismatch: expected {expected}, got {task.ground_truth}"
 
     if q_type in {"shortest_door_path", "red_zone_pathfinding"}:
-        # Verify graph connectivity & valid integer distance >= 1
         red = set(sg.get("red_zones", []))
         gt = int(task.ground_truth)
         if gt < 1:
             return False, f"Invalid path length {gt}"
-        # Check at least one pair achieves gt under BFS avoiding red zones
         for r1 in rooms:
             if r1 in red:
                 continue
@@ -100,6 +125,32 @@ def _verify_floorplan(task: VisualTask, sg: dict) -> tuple[bool, str]:
 
 
 def _verify_ui_screen(task: VisualTask, sg: dict) -> tuple[bool, str]:
+    arch = sg.get("archetype", "invoice_table")
+    if arch == "analytics_dashboard":
+        recomputed = sum(int(v) for v in sg["signups"])
+        if recomputed != int(sg["true_weekly"]):
+            return False, f"Analytics true_weekly mismatch: {recomputed} != {sg['true_weekly']}"
+        if task.reasoning_skill == "ui_kpi_chart_consistency":
+            exp = "Yes" if recomputed == int(sg["displayed_weekly"]) else "No"
+            return (exp == task.ground_truth), "ok"
+        if task.reasoning_skill == "ui_embedded_chart_sum":
+            return (str(recomputed) == str(task.ground_truth)), "ok"
+        if task.reasoning_skill == "ui_cross_widget_reconciliation":
+            exp = str(abs(int(sg["displayed_weekly"]) - recomputed))
+            return (exp == str(task.ground_truth)), "ok"
+        return True, "ok"
+
+    if arch == "checkout_modal":
+        sub = sum(int(c["qty"]) * int(c["unit_price"]) for c in sg["cart"])
+        disc = (sub * int(sg["discount_pct"])) // 100
+        true_fin = sub - disc + int(sg["shipping"])
+        if true_fin != int(sg["true_final"]):
+            return False, f"Checkout true_final mismatch: {true_fin} != {sg['true_final']}"
+        if task.reasoning_skill == "ui_checkout_verification":
+            exp = "Yes" if true_fin == int(sg["displayed_final"]) else "No"
+            return (exp == task.ground_truth), "ok"
+        return (str(true_fin) == str(task.ground_truth)), "ok"
+
     rows = sg["rows"]
     recomputed_true = sum(int(r["qty"]) * int(r["unit_price"]) for r in rows)
     recomputed_disp = sum(int(r["displayed_subtotal"]) for r in rows)
@@ -121,6 +172,18 @@ def _verify_ui_screen(task: VisualTask, sg: dict) -> tuple[bool, str]:
 
 
 def _verify_chart(task: VisualTask, sg: dict) -> tuple[bool, str]:
+    if sg.get("chart_type") == "dual_panel":
+        revs = sg["revenue"]
+        margins = sg["margin_pct"]
+        idx = (
+            max(range(len(revs)), key=lambda i: revs[i])
+            if sg["target_mode"] == "highest"
+            else min(range(len(revs)), key=lambda i: revs[i])
+        )
+        expected = str(margins[idx])
+        ok = expected == str(task.ground_truth)
+        return ok, "ok" if ok else f"Dual-panel chart oracle mismatch: expected {expected}, got {task.ground_truth}"
+
     series: dict[str, list[int]] = sg["series"]
     q_type = task.variant.split(":", 1)[-1]
     if q_type == "largest_net_growth":

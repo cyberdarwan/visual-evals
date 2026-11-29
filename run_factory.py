@@ -82,6 +82,7 @@ def parse_args() -> argparse.Namespace:
         help="Image perturbation modes: clean, compressed, scan_noise (default: clean)",
     )
     parser.add_argument("--models", nargs="+", default=None, help="Models to evaluate (e.g. mock-strong or gemini:gemini-2.5-flash)")
+    parser.add_argument("--max-tokens", type=int, default=None, help="Standardized output token cap per model call (default: 4096)")
     parser.add_argument("--delay", type=float, default=None, help="Polite delay in seconds between live API calls")
     parser.add_argument("--cache", action="store_true", help="Enable SHA-256 disk response caching for resumable $0 re-runs")
     parser.add_argument("--cache-path", type=Path, default=Path("cache/predictions_cache.json"), help="Disk cache JSON path")
@@ -99,6 +100,7 @@ def parse_args() -> argparse.Namespace:
     args.tasks_per_difficulty = args.tasks_per_difficulty if args.tasks_per_difficulty is not None else int(cfg.get("tasks_per_difficulty", 2))
     args.perturb = args.perturb if args.perturb is not None else list(cfg.get("perturbations", ["clean"]))
     args.models = args.models if args.models is not None else list(cfg.get("models", ["mock-strong", "mock-weak"]))
+    args.max_tokens = args.max_tokens if args.max_tokens is not None else int(cfg.get("max_tokens", 4096))
     args.delay = args.delay if args.delay is not None else float(cfg.get("delay", 2.0))
     args.cache = bool(args.cache or cfg.get("use_cache", False))
     return args
@@ -112,7 +114,7 @@ def main() -> None:
 
     print(
         f"=== Visual Task Factory | seed={args.seed} | domains={args.domains} | "
-        f"difficulties={args.difficulties} | perturb={args.perturb} ==="
+        f"difficulties={args.difficulties} | perturb={args.perturb} | max_tokens={args.max_tokens} ==="
     )
     clean_tasks = generate_benchmark_suite(
         seed=args.seed,
@@ -146,7 +148,7 @@ def main() -> None:
         return
 
     cache = PredictionCache(args.cache_path) if args.cache else None
-    adapters = [load_model_adapter(m, delay_seconds=args.delay) for m in args.models]
+    adapters = [load_model_adapter(m, delay_seconds=args.delay, max_tokens=args.max_tokens) for m in args.models]
     predictions, grades = evaluate_models(tasks, adapters, cache=cache, verbose=True)
     analysis = analyze_results(grades, baseline_path=args.compare_baseline)
     paths = save_run_artifacts(

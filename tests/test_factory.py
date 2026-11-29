@@ -77,16 +77,34 @@ def test_sanity_and_independent_oracle_audit(tmp_path: Path) -> None:
 
 def test_perturbations_preserve_gt_and_pass_sanity(tmp_path: Path) -> None:
     base_tasks = [
-        get_domain(d).generate(seed=55, difficulty="medium", output_dir=tmp_path, task_index=0)
+        get_domain(d).generate(seed=55, difficulty="medium", output_dir=tmp_path, task_index=1)
         for d in list_domains()
     ]
-    expanded = expand_with_perturbations(base_tasks, ["clean", "compressed", "scan_noise"], tmp_path)
-    assert len(expanded) == 12
+    expanded = expand_with_perturbations(base_tasks, ["clean", "compressed", "scan_noise", "phone_photo"], tmp_path)
+    assert len(expanded) == 16
     _, summary = run_sanity_suite(expanded)
     assert summary["failed"] == 0
+    oracle_summary, oracle_errors = run_oracle_audit(expanded)
+    assert oracle_summary["failed"] == 0, f"Oracle errors: {oracle_errors}"
     for t in expanded:
         assert Path(t.image_path).exists()
-        assert t.perturbation in {"clean", "compressed", "scan_noise"}
+        assert t.perturbation in {"clean", "compressed", "scan_noise", "phone_photo"}
+
+
+def test_max_tokens_cache_isolation_and_truncation_grading(tmp_path: Path) -> None:
+    task = get_domain("charts").generate(seed=7, difficulty="easy", output_dir=tmp_path, task_index=0)
+    cache = PredictionCache(tmp_path / "iso_cache.json")
+    pred_512 = ModelPrediction(task.task_id, "m", "FINAL_ANSWER: 1", "1", 10.0, finish_reason="stop", max_tokens=512)
+    cache.put("m", task, pred_512, max_tokens=512)
+
+    assert cache.get("m", task, max_tokens=512) is not None
+    assert cache.get("m", task, max_tokens=4096) is None
+
+    # Truncated empty response must classify as reasoning_budget_exhausted
+    trunc_pred = ModelPrediction(task.task_id, "m", "", "", 10.0, finish_reason="length", max_tokens=512)
+    grade = grade_prediction(task, trunc_pred)
+    assert not grade.is_correct
+    assert grade.failure_mode == "reasoning_budget_exhausted"
 
 
 def test_disk_cache_wilson_ci_cost_and_baseline_diff(tmp_path: Path) -> None:

@@ -70,6 +70,8 @@ class ModelPrediction:
     latency_ms: float
     prompt_tokens: int = 0
     completion_tokens: int = 0
+    finish_reason: str = "stop"
+    max_tokens: int = 4096
     cached: bool = False
     error: str | None = None
 
@@ -98,6 +100,7 @@ class GradeResult:
     latency_ms: float = 0.0
     prompt_tokens: int = 0
     completion_tokens: int = 0
+    finish_reason: str = "stop"
     estimated_cost_usd: float = 0.0
     cached: bool = False
     error: str | None = None

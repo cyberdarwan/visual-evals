@@ -11,12 +11,23 @@ from typing import Sequence
 import numpy as np
 from PIL import Image, ImageDraw, ImageEnhance, ImageFilter, ImageFont
 
-SUPPORTED_PERTURBATIONS = ("clean", "compressed", "scan_noise")
+SUPPORTED_PERTURBATIONS = ("clean", "compressed", "scan_noise", "phone_photo")
 
 
 def _seeded_rng(task_id: str, perturbation: str) -> random.Random:
     digest = int(hashlib.sha256(f"{task_id}:{perturbation}".encode("utf-8")).hexdigest()[:16], 16)
     return random.Random(digest)
+
+
+def _find_perspective_coeffs(src_pts: list[tuple[float, float]], dst_pts: list[tuple[float, float]]) -> list[float]:
+    """Solve 8-DOF homography coefficients for PIL Image.transform(PERSPECTIVE)."""
+    matrix = []
+    for p1, p2 in zip(dst_pts, src_pts):
+        matrix.append([p1[0], p1[1], 1, 0, 0, 0, -p2[0] * p1[0], -p2[0] * p1[1]])
+        matrix.append([0, 0, 0, p1[0], p1[1], 1, -p2[1] * p1[0], -p2[1] * p1[1]])
+    A = np.array(matrix, dtype=np.float64)
+    B = np.array(src_pts, dtype=np.float64).reshape(8)
+    return np.linalg.solve(A, B).tolist()
 
 
 def apply_perturbation(src_path: Path, dst_path: Path, perturbation: str, task_id: str) -> Path:
@@ -29,10 +40,9 @@ def apply_perturbation(src_path: Path, dst_path: Path, perturbation: str, task_i
     rng = _seeded_rng(task_id, perturbation)
     with Image.open(src_path) as im:
         rgb = im.convert("RGB")
+    w, h = rgb.size
 
     if perturbation == "compressed":
-        # Simulate messaging-app / Slack screenshot compression (downscale + aggressive JPEG + upscale)
-        w, h = rgb.size
         small = rgb.resize((int(w * 0.72), int(h * 0.72)), Image.Resampling.BILINEAR)
         buf = io.BytesIO()
         small.save(buf, format="JPEG", quality=24, subsampling=2)
@@ -41,25 +51,47 @@ def apply_perturbation(src_path: Path, dst_path: Path, perturbation: str, task_i
         degraded.save(dst_path, format="PNG")
         return dst_path
 
-    # scan_noise: phone-photo / scanned document realism (slight tilt, mild blur, lower contrast, watermark, light grain)
+    if perturbation == "phone_photo":
+        # Simulate snapping a handheld smartphone photo of a monitor/sheet:
+        # 3D perspective trapezoid warp + uneven ambient vignette lighting + mild lens softness
+        dx = w * rng.uniform(0.025, 0.045)
+        dy = h * rng.uniform(0.020, 0.038)
+        src_pts = [(0.0, 0.0), (float(w), 0.0), (float(w), float(h)), (0.0, float(h))]
+        if rng.random() < 0.5:
+            dst_pts = [(dx, dy), (w - dx * 0.4, dy * 0.3), (w - dx * 0.2, h - dy * 0.5), (dx * 0.3, h - dy * 0.2)]
+        else:
+            dst_pts = [(dx * 0.4, dy * 0.3), (w - dx, dy), (w - dx * 0.3, h - dy * 0.2), (dx * 0.2, h - dy * 0.5)]
+        coeffs = _find_perspective_coeffs(src_pts, dst_pts)
+        warped = rgb.transform((w, h), Image.Transform.PERSPECTIVE, coeffs, Image.Resampling.BICUBIC, fillcolor=(28, 32, 38))
+        soft = warped.filter(ImageFilter.GaussianBlur(radius=0.55))
+
+        # Uneven lighting gradient (overhead glare on one corner + soft vignette)
+        arr = np.asarray(soft, dtype=np.float32)
+        yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
+        nx_grid = (xx / w) - 0.5
+        ny_grid = (yy / h) - 0.5
+        vignette = 1.0 - 0.24 * (nx_grid**2 + ny_grid**2) * 2.2
+        glare = 18.0 * np.exp(-(((xx / w - 0.25) ** 2 + (yy / h - 0.2) ** 2) / 0.14))
+        lit = np.clip(arr * vignette[:, :, None] + glare[:, :, None], 0, 255).astype(np.uint8)
+        Image.fromarray(lit, mode="RGB").save(dst_path, format="PNG")
+        return dst_path
+
+    # scan_noise: scanned document realism (slight tilt, mild blur, lower contrast, watermark, light grain)
     angle = rng.choice([-2.1, -1.6, 1.6, 2.1])
     bg_color = rgb.getpixel((4, 4))
     tilted = rgb.rotate(angle, resample=Image.Resampling.BICUBIC, expand=False, fillcolor=bg_color)
     blurred = tilted.filter(ImageFilter.GaussianBlur(radius=0.65))
     low_contrast = ImageEnhance.Contrast(blurred).enhance(0.84)
 
-    # Subtle diagonal watermark
     overlay = Image.new("RGBA", low_contrast.size, (0, 0, 0, 0))
     draw = ImageDraw.Draw(overlay)
     try:
         font = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 44)
     except OSError:
         font = ImageFont.load_default()
-    w, h = low_contrast.size
     draw.text((w // 6, h // 2 - 25), "INTERNAL SCAN COPY", fill=(120, 130, 145, 58), font=font)
     watermarked = Image.alpha_composite(low_contrast.convert("RGBA"), overlay).convert("RGB")
 
-    # Mild deterministic sensor grain
     arr = np.asarray(watermarked, dtype=np.int16)
     np_rng = np.random.default_rng(rng.randint(1, 2**31 - 1))
     noise = np_rng.normal(0.0, 5.5, size=arr.shape).astype(np.int16)

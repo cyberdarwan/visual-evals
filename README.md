@@ -142,8 +142,9 @@ python run_factory.py --seed 42 \
 | `--domains <list>` | All 4 | Subset of `charts`, `flowcharts`, `floorplans`, `ui_screens` |
 | `--difficulties <list>` | `easy medium hard` | Subset of difficulty tiers to generate |
 | `--tasks-per-difficulty <int>` | `2` | Number of tasks per `(domain, difficulty)` slot |
-| `--perturb <list>` | `clean` | Real-world stress modes: `clean`, `compressed`, `scan_noise` |
+| `--perturb <list>` | `clean` | Real-world stress modes: `clean`, `compressed`, `scan_noise`, `phone_photo` |
 | `--models <list>` | `mock-strong mock-weak` | Models to evaluate (`provider:model_id` or mock) |
+| `--max-tokens <int>` | `4096` | Standardized output token cap per model call (included in cache key; detects `reasoning_budget_exhausted`) |
 | `--cache` | Off | Enable SHA-256 disk response cache (`cache/predictions_cache.json`) |
 | `--delay <float>` | `2.0` | Polite delay (seconds) between live API calls per model |
 | `--compare-baseline <path>` | None | Compare against a prior `grades.jsonl` to list regressions/improvements |

@@ -106,6 +106,13 @@ class UIScreensGenerator(DomainGenerator):
         theme = rng.choice(UI_THEMES)
         app_name, subtitle, prefix = rng.choice(APP_TITLES)
 
+        # Rotate across 3 distinct enterprise UI archetypes for rich visual diversity
+        archetype_roll = (task_index + rng.randint(0, 2)) % 3
+        if archetype_roll == 1:
+            return self._generate_analytics_dashboard(rng, seed, difficulty, task_id, image_path, theme)
+        if archetype_roll == 2:
+            return self._generate_checkout_modal(rng, seed, difficulty, task_id, image_path, theme)
+
         n_rows = 4 if difficulty == "easy" else (5 if difficulty == "medium" else 6)
         item_names = rng.sample(ITEMS, n_rows)
         base_id = rng.randint(101, 450)
@@ -438,3 +445,277 @@ class UIScreensGenerator(DomainGenerator):
         draw.text((W - 330, fy1 + 18), f"Grand Total:  ${displayed_total:,}", fill=theme["fg"], font=f_title)
 
         img.save(image_path, format="PNG")
+
+    def _generate_analytics_dashboard(
+        self,
+        rng: Any,
+        seed: int,
+        difficulty: Difficulty,
+        task_id: str,
+        image_path: Path,
+        theme: dict[str, str],
+    ) -> VisualTask:
+        """Archetype 2: Executive Analytics Dashboard (KPI cards + embedded daily bar chart + alerts)."""
+        days = ["Mon", "Tue", "Wed", "Thu", "Fri"]
+        signups = [rng.randint(4, 18) * 10 for _ in days]
+        true_weekly = sum(signups)
+
+        # Guarantee strict peak day
+        peak_i = max(range(len(days)), key=lambda i: signups[i])
+        for i in range(len(days)):
+            if i != peak_i and signups[i] >= signups[peak_i]:
+                signups[peak_i] += 20
+        true_weekly = sum(signups)
+
+        has_kpi_bug = (difficulty != "easy") or rng.choice([True, False])
+        displayed_weekly = true_weekly + (rng.choice([-60, -40, 50, 80]) if has_kpi_bug else 0)
+
+        W, H = 1280, 760
+        SIDEBAR_W = 190
+        img = Image.new("RGB", (W, H), theme["bg"])
+        draw = ImageDraw.Draw(img)
+
+        f_title = _load_font(24, bold=True)
+        f_sub = _load_font(15)
+        f_lbl = _load_font(14)
+        f_val = _load_font(26, bold=True)
+        f_td = _load_font(14)
+        f_bold = _load_font(15, bold=True)
+
+        # Sidebar
+        draw.rectangle([0, 0, SIDEBAR_W, H], fill=theme["header"])
+        draw.text((22, 22), "MetricPulse", fill=theme["header_fg"], font=_load_font(20, bold=True))
+        for i, nav in enumerate(["Overview", "Analytics", "Alerts", "Billing", "Settings"]):
+            ny = 96 + i * 48
+            if nav == "Analytics":
+                draw.rounded_rectangle([14, ny - 6, SIDEBAR_W - 14, ny + 32], radius=8, fill=theme["accent"])
+                draw.text((28, ny + 4), nav, fill="#FFFFFF", font=f_bold)
+            else:
+                draw.text((28, ny + 4), nav, fill="#94A3B8", font=f_td)
+
+        main_x = SIDEBAR_W + 28
+        draw.rectangle([SIDEBAR_W, 0, W, 74], fill=theme["card"])
+        draw.line([SIDEBAR_W, 74, W, 74], fill=theme["border"], width=2)
+        draw.text((main_x, 16), "Executive Growth & Incident Dashboard", fill=theme["fg"], font=f_title)
+        draw.text((main_x, 46), "Weekly User Signups & Telemetry Health", fill=theme["muted"], font=f_sub)
+
+        # 4 KPI cards
+        avail_w = W - main_x - 28
+        gap = 18
+        cw = (avail_w - 3 * gap) // 4
+        kpis = [
+            ("Total Weekly Signups", f"{displayed_weekly:,}"),
+            ("Peak Day", days[peak_i]),
+            ("Conversion Rate", f"{rng.randint(3, 9)}.{rng.randint(1, 8)}%"),
+            ("Active Alerts", "2"),
+        ]
+        for i, (lbl, val) in enumerate(kpis):
+            cx1 = main_x + i * (cw + gap)
+            draw.rounded_rectangle([cx1, 98, cx1 + cw, 204], radius=12, fill=theme["card"], outline=theme["border"], width=2)
+            draw.text((cx1 + 18, 114), lbl, fill=theme["muted"], font=f_lbl)
+            draw.text((cx1 + 18, 148), val, fill=theme["fg"], font=f_val)
+
+        # Left Panel: Embedded Daily Signups Bar Chart Widget
+        px1, py1, px2, py2 = main_x, 228, main_x + 640, 725
+        draw.rounded_rectangle([px1, py1, px2, py2], radius=12, fill=theme["card"], outline=theme["border"], width=2)
+        draw.text((px1 + 24, py1 + 20), "Daily New Signups (Mon - Fri)", fill=theme["fg"], font=f_bold)
+        chart_base_y = py2 - 64
+        chart_top_y = py1 + 88
+        max_v = max(signups) + 20
+        bar_w = 72
+        for i, (d, v) in enumerate(zip(days, signups)):
+            bx = px1 + 52 + i * 112
+            bh = int((v / max_v) * (chart_base_y - chart_top_y))
+            draw.rounded_rectangle([bx, chart_base_y - bh, bx + bar_w, chart_base_y], radius=6, fill=theme["accent"])
+            draw.text((bx + 18, chart_base_y - bh - 24), str(v), fill=theme["fg"], font=f_bold)
+            draw.text((bx + 18, chart_base_y + 12), d, fill=theme["muted"], font=f_bold)
+        draw.line([px1 + 32, chart_base_y, px2 - 32, chart_base_y], fill=theme["border"], width=2)
+
+        # Right Panel: Live System Alert Feed
+        rx1, ry1, rx2, ry2 = px2 + 24, 228, W - 28, 725
+        draw.rounded_rectangle([rx1, ry1, rx2, ry2], radius=12, fill=theme["card"], outline=theme["border"], width=2)
+        draw.text((rx1 + 22, ry1 + 20), "Telemetry & Audit Feed", fill=theme["fg"], font=f_bold)
+        alerts = [
+            ("INFO", "#2563EB", "KPI cache synced 14m ago"),
+            ("WARN", "#D97706", "Auth latency spiked > 220ms"),
+            ("OK", "#16A34A", "Billing reconciliation complete"),
+            ("WARN", "#D97706", "EU-West CDN cache miss 12%"),
+        ]
+        for idx, (sev, col, msg) in enumerate(alerts):
+            ay = ry1 + 74 + idx * 86
+            draw.rounded_rectangle([rx1 + 20, ay, rx2 - 20, ay + 68], radius=10, fill=theme["row_alt"], outline=theme["border"], width=1)
+            draw.rounded_rectangle([rx1 + 32, ay + 20, rx1 + 92, ay + 46], radius=8, fill=col)
+            draw.text((rx1 + 42, ay + 26), sev, fill="#FFFFFF", font=_load_font(12, bold=True))
+            draw.text((rx1 + 106, ay + 25), msg, fill=theme["fg"], font=f_td)
+
+        img.save(image_path, format="PNG")
+
+        if difficulty == "easy":
+            q = "Does the 'Total Weekly Signups' KPI card equal the exact sum of the Mon-Fri bars in the chart? Answer Yes or No."
+            ans_type, gt, fmt = "yes_no", ("No" if has_kpi_bug else "Yes"), "Respond with Yes or No only."
+            skill, q_type = "ui_kpi_chart_consistency", "kpi_matches_chart"
+        elif difficulty == "medium":
+            q = "Look at the embedded 'Daily New Signups (Mon - Fri)' bar chart. What is the TRUE total sum of all 5 daily bars?"
+            ans_type, gt, fmt = "integer", str(true_weekly), "Respond with a single integer."
+            skill, q_type = "ui_embedded_chart_sum", "true_weekly_sum"
+        else:
+            diff_abs = abs(displayed_weekly - true_weekly)
+            q = (
+                "The 'Total Weekly Signups' KPI card is out of sync with the Mon-Fri bar chart. "
+                "What is the absolute difference between the KPI card value and the true sum of the 5 daily bars?"
+            )
+            ans_type, gt, fmt = "integer", str(diff_abs), "Respond with a single positive integer."
+            skill, q_type = "ui_cross_widget_reconciliation", "kpi_chart_discrepancy"
+
+        return VisualTask(
+            task_id=task_id,
+            seed=seed,
+            domain=self.domain_name,
+            difficulty=difficulty,
+            variant=f"analytics_dashboard:{q_type}",
+            reasoning_skill=skill,
+            image_path=str(image_path),
+            question=q,
+            answer_type=ans_type,
+            ground_truth=gt,
+            answer_format_hint=fmt,
+            numeric_tolerance=0.0,
+            choices=[],
+            scene_graph={
+                "archetype": "analytics_dashboard",
+                "theme": theme["name"],
+                "days": days,
+                "signups": signups,
+                "true_weekly": true_weekly,
+                "displayed_weekly": displayed_weekly,
+            },
+            metadata={"archetype": "analytics_dashboard"},
+        )
+
+    def _generate_checkout_modal(
+        self,
+        rng: Any,
+        seed: int,
+        difficulty: Difficulty,
+        task_id: str,
+        image_path: Path,
+        theme: dict[str, str],
+    ) -> VisualTask:
+        """Archetype 3: Order Checkout & Approval Modal (line items + % discount + shipping + final total)."""
+        chosen = rng.sample(ITEMS, 3)
+        cart = []
+        for name in chosen:
+            qty = rng.randint(1, 5)
+            price = rng.choice([40, 60, 80, 100, 120, 150])
+            cart.append({"item": name, "qty": qty, "unit_price": price, "line_total": qty * price})
+
+        subtotal = sum(c["line_total"] for c in cart)
+        # Ensure subtotal is divisible by 10 so 10% or 20% discount is an exact integer
+        if subtotal % 10 != 0:
+            cart[0]["unit_price"] += 10 - (subtotal % 10)
+            cart[0]["line_total"] = cart[0]["qty"] * cart[0]["unit_price"]
+            subtotal = sum(c["line_total"] for c in cart)
+
+        discount_pct = rng.choice([10, 20])
+        discount_amt = (subtotal * discount_pct) // 100
+        shipping = rng.choice([15, 25, 35, 50])
+        true_final = subtotal - discount_amt + shipping
+
+        has_bug = (difficulty != "easy") or rng.choice([True, False])
+        displayed_final = true_final + (rng.choice([-45, -25, 30, 60]) if has_bug else 0)
+
+        W, H = 1200, 760
+        img = Image.new("RGB", (W, H), theme["bg"])
+        draw = ImageDraw.Draw(img)
+
+        f_title = _load_font(24, bold=True)
+        f_sub = _load_font(15)
+        f_td = _load_font(16)
+        f_bold = _load_font(16, bold=True)
+        f_big = _load_font(26, bold=True)
+
+        # Centered modal card
+        mx1, my1, mx2, my2 = 160, 46, 1040, 714
+        draw.rounded_rectangle([mx1, my1, mx2, my2], radius=16, fill=theme["card"], outline=theme["border"], width=2)
+        draw.rectangle([mx1 + 2, my1 + 2, mx2 - 2, my1 + 78], fill=theme["header"])
+        draw.text((mx1 + 32, my1 + 18), "Order Checkout & Approval", fill=theme["header_fg"], font=f_title)
+        draw.text((mx1 + 32, my1 + 48), "Procurement Portal — Final Cost Verification", fill="#94A3B8", font=f_sub)
+
+        # Cart items
+        y = my1 + 104
+        draw.text((mx1 + 32, y), "Item", fill=theme["muted"], font=f_bold)
+        draw.text((mx1 + 440, y), "Qty", fill=theme["muted"], font=f_bold)
+        draw.text((mx1 + 560, y), "Unit Price", fill=theme["muted"], font=f_bold)
+        draw.text((mx1 + 720, y), "Line Total", fill=theme["muted"], font=f_bold)
+        draw.line([mx1 + 28, y + 32, mx2 - 28, y + 32], fill=theme["border"], width=2)
+
+        for idx, c in enumerate(cart):
+            ry = y + 48 + idx * 58
+            draw.text((mx1 + 32, ry), c["item"], fill=theme["fg"], font=f_td)
+            draw.text((mx1 + 445, ry), str(c["qty"]), fill=theme["fg"], font=f_td)
+            draw.text((mx1 + 565, ry), f"${c['unit_price']:,}", fill=theme["fg"], font=f_td)
+            draw.text((mx1 + 725, ry), f"${c['line_total']:,}", fill=theme["fg"], font=f_bold)
+            draw.line([mx1 + 28, ry + 38, mx2 - 28, ry + 38], fill=theme["border"], width=1)
+
+        # Summary math box
+        sy = my1 + 345
+        draw.rounded_rectangle([mx1 + 32, sy, mx2 - 32, sy + 200], radius=12, fill=theme["row_alt"], outline=theme["border"], width=1)
+        summary_lines = [
+            ("Items Subtotal", f"${subtotal:,}", theme["fg"]),
+            (f"Promo Discount ({discount_pct}% off Subtotal)", f"-${discount_amt:,}", "#16A34A"),
+            ("Express Shipping Fee", f"+${shipping:,}", theme["fg"]),
+        ]
+        for i, (lbl, val, col) in enumerate(summary_lines):
+            ly = sy + 22 + i * 44
+            draw.text((mx1 + 58, ly), lbl, fill=theme["muted"], font=f_td)
+            draw.text((mx2 - 170, ly), val, fill=col, font=f_bold)
+
+        draw.line([mx1 + 52, sy + 150, mx2 - 52, sy + 150], fill=theme["border"], width=2)
+        draw.text((mx1 + 58, sy + 162), "Displayed Final Total Due:", fill=theme["fg"], font=f_bold)
+        draw.text((mx2 - 195, sy + 156), f"${displayed_final:,}", fill=theme["accent"], font=f_big)
+
+        # Confirm button
+        draw.rounded_rectangle([mx2 - 260, my2 - 74, mx2 - 32, my2 - 24], radius=10, fill=theme["accent"])
+        draw.text((mx2 - 224, my2 - 58), "Approve & Pay", fill="#FFFFFF", font=f_bold)
+
+        img.save(image_path, format="PNG")
+
+        if difficulty == "easy":
+            q = "Is the 'Displayed Final Total Due' mathematically correct (Subtotal - Promo Discount + Shipping)? Answer Yes or No."
+            ans_type, gt, fmt = "yes_no", ("No" if has_bug else "Yes"), "Respond with Yes or No only."
+            skill, q_type = "ui_checkout_verification", "checkout_total_check"
+        else:
+            q = (
+                "Compute the TRUE Final Total Due (USD) from the checkout breakdown "
+                "(Items Subtotal minus Promo Discount plus Express Shipping Fee). Ignore any bug in the Displayed Final Total."
+            )
+            ans_type, gt, fmt = "integer", str(true_final), "Respond with a single integer (no $ sign or commas)."
+            skill, q_type = "ui_checkout_reconciliation", "checkout_true_total"
+
+        return VisualTask(
+            task_id=task_id,
+            seed=seed,
+            domain=self.domain_name,
+            difficulty=difficulty,
+            variant=f"checkout_modal:{q_type}",
+            reasoning_skill=skill,
+            image_path=str(image_path),
+            question=q,
+            answer_type=ans_type,
+            ground_truth=gt,
+            answer_format_hint=fmt,
+            numeric_tolerance=0.0,
+            choices=[],
+            scene_graph={
+                "archetype": "checkout_modal",
+                "theme": theme["name"],
+                "cart": cart,
+                "subtotal": subtotal,
+                "discount_pct": discount_pct,
+                "discount_amt": discount_amt,
+                "shipping": shipping,
+                "true_final": true_final,
+                "displayed_final": displayed_final,
+            },
+            metadata={"archetype": "checkout_modal"},
+        )

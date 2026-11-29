@@ -1,4 +1,4 @@
-"""Domain 2: System Architecture & Process Flowcharts generator."""
+"""Domain 2: System Architecture DAGs & Conditional Decision-Diamond Flowcharts."""
 
 from __future__ import annotations
 
@@ -22,17 +22,9 @@ FLOW_THEMES = [
         "start": "Order Intake",
         "end": "Dispatched",
         "pool": [
-            "Auth Check",
-            "Fraud Scan",
-            "Inventory Lock",
-            "Payment Capture",
-            "Tax Calc",
-            "Warehouse Route",
-            "Label Print",
-            "Carrier API",
-            "Retry Queue",
-            "Manual Audit",
-            "Notify Queue",
+            "Auth Check", "Fraud Scan", "Inventory Lock", "Payment Capture",
+            "Tax Calc", "Warehouse Route", "Label Print", "Carrier API",
+            "Retry Queue", "Manual Audit", "Notify Queue",
         ],
     },
     {
@@ -42,17 +34,9 @@ FLOW_THEMES = [
         "start": "Git Push",
         "end": "Prod Live",
         "pool": [
-            "Lint Stage",
-            "Unit Tests",
-            "SAST Scan",
-            "Build Image",
-            "Sign Artifact",
-            "Staging Deploy",
-            "Canary Check",
-            "Load Test",
-            "Rollback Gate",
-            "Cache Warm",
-            "CDN Purge",
+            "Lint Stage", "Unit Tests", "SAST Scan", "Build Image",
+            "Sign Artifact", "Staging Deploy", "Canary Check", "Load Test",
+            "Rollback Gate", "Cache Warm", "CDN Purge",
         ],
     },
     {
@@ -62,17 +46,9 @@ FLOW_THEMES = [
         "start": "App Submit",
         "end": "Decision Out",
         "pool": [
-            "KYC Verify",
-            "Bureau Pull",
-            "Income Parse",
-            "Risk Model",
-            "Policy Engine",
-            "Limit Calc",
-            "Compliance Log",
-            "Secondary Check",
-            "Doc OCR",
-            "Rate Quote",
-            "Ledger Write",
+            "KYC Verify", "Bureau Pull", "Income Parse", "Risk Model",
+            "Policy Engine", "Limit Calc", "Compliance Log", "Secondary Check",
+            "Doc OCR", "Rate Quote", "Ledger Write",
         ],
     },
 ]
@@ -88,7 +64,7 @@ COLOR_THEMES = [
 class FlowchartsGenerator(DomainGenerator):
     domain_name = "flowcharts"
     display_name = "System Architecture & Flowcharts"
-    description = "Directed DAG process and microservice flowcharts testing arrow tracing, conditional branches, and shortest-path latency."
+    description = "Weighted microservice DAGs and conditional YES/NO decision-diamond flowcharts testing arrow tracing, logic execution, and constrained pathfinding."
 
     def generate(
         self,
@@ -102,16 +78,21 @@ class FlowchartsGenerator(DomainGenerator):
         output_dir.mkdir(parents=True, exist_ok=True)
         image_path = output_dir / f"{task_id}.png"
 
+        # Alternate between Conditional Decision-Diamond Flowcharts and Weighted System DAGs
+        use_decision_tree = (task_index % 2 == 1) or (rng.random() < 0.45)
+        if use_decision_tree:
+            return self._generate_decision_flowchart(rng, seed, difficulty, task_id, image_path)
+
         flow = rng.choice(FLOW_THEMES)
         theme = rng.choice(COLOR_THEMES)
         orientation = rng.choice(["LR", "TB"])
 
         if difficulty == "easy":
-            layers = [1, 2, 1, 1]  # 5 nodes
+            layers = [1, 2, 1, 1]
         elif difficulty == "medium":
-            layers = [1, 2, 2, 2, 1]  # 8 nodes
+            layers = [1, 2, 2, 2, 1]
         else:
-            layers = [1, 3, 3, 2, 1]  # 10 nodes
+            layers = [1, 3, 3, 2, 1]
 
         G, pos, node_layers = self._build_dag(rng, flow, layers, orientation, difficulty)
         q_info, blocked_node = self._build_question(rng, G, flow, difficulty, node_layers)
@@ -146,6 +127,7 @@ class FlowchartsGenerator(DomainGenerator):
             numeric_tolerance=0.0,
             choices=q_info.get("choices", []),
             scene_graph={
+                "archetype": "weighted_dag",
                 "theme": flow["name"],
                 "orientation": orientation,
                 "unit": flow["unit"],
@@ -158,6 +140,180 @@ class FlowchartsGenerator(DomainGenerator):
                 "n_edges": G.number_of_edges(),
                 "color_theme": theme["name"],
             },
+        )
+
+    def _generate_decision_flowchart(
+        self,
+        rng: Any,
+        seed: int,
+        difficulty: Difficulty,
+        task_id: str,
+        image_path: Path,
+    ) -> VisualTask:
+        """Generate a true rotated Decision-Diamond YES/NO conditional execution flowchart."""
+        theme = rng.choice(COLOR_THEMES)
+        t_amt = rng.choice([300, 500, 750, 1000])
+        t_risk = rng.choice([35, 50, 65])
+        t_score = rng.choice([600, 680, 720])
+
+        # Concrete input values guaranteed not to sit on exact boundary ties
+        amt = rng.choice([v for v in [150, 420, 640, 880, 1250] if v != t_amt])
+        risk = rng.choice([v for v in [18, 42, 58, 78] if v != t_risk])
+        score = rng.choice([v for v in [540, 640, 710, 790] if v != t_score])
+        vip = rng.choice(["Yes", "No"])
+
+        # Step latencies along branches (ms)
+        w_start = rng.choice([15, 20, 25, 30])
+        w_d1_y, w_d1_n = rng.choice([25, 35, 45]), rng.choice([20, 30, 40])
+        w_d2a_y, w_d2a_n = rng.choice([40, 55, 70]), rng.choice([30, 50, 60])
+        w_d2b_y, w_d2b_n = rng.choice([20, 35, 50]), rng.choice([45, 65, 80])
+
+        # Evaluate exact conditional decision tree
+        outcomes = ["Escalate Hold", "Manual Review", "VIP Fast-Track", "Auto Approve"]
+        trace_ms = w_start
+        if amt > t_amt:
+            trace_ms += w_d1_y
+            if risk >= t_risk:
+                trace_ms += w_d2a_y
+                final_outcome = "Escalate Hold"
+            else:
+                trace_ms += w_d2a_n
+                final_outcome = "Manual Review"
+        else:
+            trace_ms += w_d1_n
+            if vip == "Yes" or (difficulty == "hard" and score >= t_score):
+                trace_ms += w_d2b_y
+                final_outcome = "VIP Fast-Track"
+            else:
+                trace_ms += w_d2b_n
+                final_outcome = "Auto Approve"
+
+        d2b_label = f"VIP == Yes\nor Score >= {t_score}?" if difficulty == "hard" else "VIP == Yes?"
+
+        # Render crisp decision-diamond diagram
+        fig, ax = plt.subplots(figsize=(11.5, 8.2), dpi=130)
+        fig.patch.set_facecolor(theme["bg"])
+        ax.set_facecolor(theme["bg"])
+
+        # Input Context Banner at top
+        input_text = f"INPUT CONTEXT:   Amount = ${amt}   |   Risk = {risk}   |   VIP = {vip}"
+        if difficulty == "hard":
+            input_text += f"   |   Credit Score = {score}"
+        ax.text(
+            0.0, 4.95, input_text,
+            ha="center", va="center", fontsize=10.5, fontweight="bold", color="#FFFFFF",
+            bbox={"boxstyle": "round,pad=0.45", "facecolor": "#0F172A", "edgecolor": "#334155", "linewidth": 1.5},
+            zorder=6,
+        )
+
+        def draw_box(x: float, y: float, text: str, fc: str, ec: str, w: float = 2.4, h: float = 0.8) -> None:
+            box = mpatches.FancyBboxPatch(
+                (x - w / 2, y - h / 2), w, h,
+                boxstyle="round,pad=0.08,rounding_size=0.18", facecolor=fc, edgecolor=ec, linewidth=2.0, zorder=4
+            )
+            ax.add_patch(box)
+            ax.text(x, y, text, ha="center", va="center", fontsize=9.5, fontweight="bold", color=theme["text"], zorder=6)
+
+        def draw_diamond(x: float, y: float, text: str, rx: float = 1.55, ry: float = 0.82) -> None:
+            pts = [(x, y + ry), (x + rx, y), (x, y - ry), (x - rx, y)]
+            poly = mpatches.Polygon(pts, closed=True, facecolor="#FEF3C7", edgecolor="#D97706", linewidth=2.1, zorder=4)
+            ax.add_patch(poly)
+            ax.text(x, y, text, ha="center", va="center", fontsize=9.0, fontweight="bold", color="#78350F", zorder=6)
+
+        def draw_edge(p1: tuple[float, float], p2: tuple[float, float], tag: str, wt: int, color: str) -> None:
+            arrow = mpatches.FancyArrowPatch(
+                p1, p2, arrowstyle="-|>,head_length=8,head_width=5", linewidth=2.0, color=color, zorder=2
+            )
+            ax.add_patch(arrow)
+            mx, my = (p1[0] + p2[0]) / 2, (p1[1] + p2[1]) / 2
+            lbl = f"{tag} ({wt}ms)" if tag else f"{wt}ms"
+            ax.text(
+                mx, my, lbl, ha="center", va="center", fontsize=8.3, fontweight="bold",
+                color="#FFFFFF" if tag else "#0F172A",
+                bbox={"boxstyle": "round,pad=0.22", "facecolor": color if tag else "#FEF9C3", "edgecolor": "none"},
+                zorder=5,
+            )
+
+        # Nodes
+        draw_box(0.0, 3.85, "START\nRequest Triage", theme["start"], "#16A34A", w=2.4, h=0.72)
+        draw_diamond(0.0, 2.25, f"Amount > ${t_amt}?")
+        draw_diamond(-3.2, 0.35, f"Risk >= {t_risk}?")
+        draw_diamond(3.2, 0.35, d2b_label, rx=1.7, ry=0.88)
+
+        draw_box(-4.8, -1.75, "Escalate Hold", "#FEE2E2", "#DC2626", w=2.2, h=0.75)
+        draw_box(-1.6, -1.75, "Manual Review", "#FEF3C7", "#D97706", w=2.2, h=0.75)
+        draw_box(1.6, -1.75, "VIP Fast-Track", "#DBEAFE", "#2563EB", w=2.2, h=0.75)
+        draw_box(4.8, -1.75, "Auto Approve", "#DCFCE7", "#16A34A", w=2.2, h=0.75)
+
+        # Edges
+        draw_edge((0.0, 3.45), (0.0, 3.10), "", w_start, "#334155")
+        draw_edge((-1.3, 2.05), (-3.2, 1.22), "YES", w_d1_y, "#16A34A")
+        draw_edge((1.3, 2.05), (3.2, 1.26), "NO", w_d1_n, "#DC2626")
+        draw_edge((-4.0, -0.25), (-4.8, -1.32), "YES", w_d2a_y, "#16A34A")
+        draw_edge((-2.4, -0.25), (-1.6, -1.32), "NO", w_d2a_n, "#DC2626")
+        draw_edge((2.4, -0.28), (1.6, -1.32), "YES", w_d2b_y, "#16A34A")
+        draw_edge((4.0, -0.28), (4.8, -1.32), "NO", w_d2b_n, "#DC2626")
+
+        ax.set_xlim(-6.4, 6.4)
+        ax.set_ylim(-2.5, 5.55)
+        ax.axis("off")
+        ax.set_title("Conditional Policy Decision Flowchart", fontsize=14, fontweight="bold", color=theme["text"], pad=8)
+
+        plt.tight_layout()
+        fig.savefig(image_path, dpi=130, facecolor=theme["bg"], bbox_inches="tight")
+        plt.close(fig)
+
+        req_desc = f"Amount=${amt}, Risk={risk}, VIP={vip}" + (f", Score={score}" if difficulty == "hard" else "")
+        if difficulty == "hard":
+            question = (
+                f"For the shown INPUT CONTEXT ({req_desc}), trace the YES/NO decision diamonds from START to the final outcome box. "
+                "What is the TOTAL processing time (ms) along the exact executed path?"
+            )
+            ans_type = "integer"
+            gt = str(trace_ms)
+            fmt = "Respond with a single integer (no units)."
+            choices: list[str] = []
+            skill = "conditional_program_execution_math"
+            q_type = "decision_trace_latency"
+        else:
+            question = (
+                f"For the shown INPUT CONTEXT ({req_desc}), trace the YES/NO decision diamonds from START. "
+                "Which final outcome box is reached?"
+            )
+            ans_type = "choice"
+            gt = final_outcome
+            fmt = f"Respond with the exact outcome box name only: {', '.join(outcomes)}."
+            choices = outcomes
+            skill = "conditional_program_execution"
+            q_type = "decision_trace_outcome"
+
+        return VisualTask(
+            task_id=task_id,
+            seed=seed,
+            domain=self.domain_name,
+            difficulty=difficulty,
+            variant=f"decision_diamond:{q_type}",
+            reasoning_skill=skill,
+            image_path=str(image_path),
+            question=question,
+            answer_type=ans_type,
+            ground_truth=gt,
+            answer_format_hint=fmt,
+            numeric_tolerance=0.0,
+            choices=choices,
+            scene_graph={
+                "archetype": "decision_diamond",
+                "inputs": {"amount": amt, "risk": risk, "vip": vip, "score": score},
+                "thresholds": {"amount": t_amt, "risk": t_risk, "score": t_score},
+                "weights": {
+                    "start": w_start, "d1_y": w_d1_y, "d1_n": w_d1_n,
+                    "d2a_y": w_d2a_y, "d2a_n": w_d2a_n, "d2b_y": w_d2b_y, "d2b_n": w_d2b_n,
+                },
+                "difficulty": difficulty,
+                "expected_outcome": final_outcome,
+                "expected_latency_ms": trace_ms,
+            },
+            metadata={"color_theme": theme["name"]},
         )
 
     def _build_dag(
@@ -190,30 +346,23 @@ class FlowchartsGenerator(DomainGenerator):
                 else:
                     pos[name] = (spread * 1.4, -l_idx * 2.3)
 
-        # Connect consecutive layers ensuring every node has >=1 in-edge (except start) and >=1 out-edge (except end)
         for l_idx in range(len(node_layers) - 1):
             curr_layer = node_layers[l_idx]
             next_layer = node_layers[l_idx + 1]
-
-            # Ensure every curr connects to at least one next
             for u in curr_layer:
                 v = rng.choice(next_layer)
                 G.add_edge(u, v, weight=rng.randint(2, 18) * 5)
-
-            # Ensure every next has at least one incoming edge
             for v in next_layer:
                 if G.in_degree(v) == 0:
                     u = rng.choice(curr_layer)
                     G.add_edge(u, v, weight=rng.randint(2, 18) * 5)
 
-            # Add extra cross-links on medium/hard for branching & crossing arrows
             extra_prob = 0.25 if difficulty == "easy" else (0.55 if difficulty == "medium" else 0.72)
             for u in curr_layer:
                 for v in next_layer:
                     if not G.has_edge(u, v) and rng.random() < extra_prob:
                         G.add_edge(u, v, weight=rng.randint(2, 18) * 5)
 
-        # Add 1-2 skip-layer edges on Hard to create realistic bypasses & crossings
         if difficulty == "hard" and len(node_layers) >= 4:
             u = rng.choice(node_layers[1])
             v = rng.choice(node_layers[3])
@@ -239,40 +388,37 @@ class FlowchartsGenerator(DomainGenerator):
             if q_type == "out_degree_count":
                 candidates = [n for n in G.nodes() if n != end]
                 target = rng.choice(candidates)
-                deg = G.out_degree(target)
                 return (
                     {
                         "q_type": q_type,
                         "skill": "graph_arrow_counting",
                         "question": f"How many outgoing arrows leave the '{target}' box?",
                         "answer_type": "integer",
-                        "ground_truth": deg,
+                        "ground_truth": G.out_degree(target),
                         "format_hint": "Respond with a single integer.",
                     },
                     None,
                 )
             if q_type == "direct_edge_weight":
                 u, v = rng.choice(list(G.edges()))
-                w = G[u][v]["weight"]
                 return (
                     {
                         "q_type": q_type,
                         "skill": "edge_label_extraction",
                         "question": f"What is the latency ({unit}) shown on the direct arrow from '{u}' to '{v}'?",
                         "answer_type": "integer",
-                        "ground_truth": w,
+                        "ground_truth": G[u][v]["weight"],
                         "format_hint": "Respond with a single integer (no units).",
                     },
                     None,
                 )
-            hops = nx.shortest_path_length(G, source=start, target=end)
             return (
                 {
                     "q_type": "min_hops",
                     "skill": "path_tracing",
                     "question": f"What is the minimum number of arrows (hops) needed to travel from '{start}' to '{end}'?",
                     "answer_type": "integer",
-                    "ground_truth": hops,
+                    "ground_truth": nx.shortest_path_length(G, source=start, target=end),
                     "format_hint": "Respond with a single integer.",
                 },
                 None,
@@ -296,20 +442,18 @@ class FlowchartsGenerator(DomainGenerator):
                     },
                     None,
                 )
-            min_cost = nx.shortest_path_length(G, source=start, target=end, weight="weight")
             return (
                 {
                     "q_type": "shortest_latency",
                     "skill": "weighted_path_optimization",
                     "question": f"What is the minimum total latency ({unit}) along any valid directed path from '{start}' to '{end}'?",
                     "answer_type": "integer",
-                    "ground_truth": min_cost,
+                    "ground_truth": nx.shortest_path_length(G, source=start, target=end, weight="weight"),
                     "format_hint": "Respond with a single integer (no units).",
                 },
                 None,
             )
 
-        # Hard: shortest path avoiding a blocked/offline node (marked red in diagram)
         middle_nodes = [n for layer in node_layers[1:-1] for n in layer]
         rng.shuffle(middle_nodes)
         blocked_node = None
@@ -317,7 +461,6 @@ class FlowchartsGenerator(DomainGenerator):
             H = G.copy()
             H.remove_node(cand)
             if nx.has_path(H, start, end):
-                # Prefer blocking a node on the original shortest path so the constraint truly matters
                 orig_path = nx.shortest_path(G, start, end, weight="weight")
                 if cand in orig_path:
                     blocked_node = cand
@@ -362,7 +505,6 @@ class FlowchartsGenerator(DomainGenerator):
         box_w = 2.05
         box_h = 0.85
 
-        # Draw directed edges first with crisp arrows & collision-avoidant weight badges
         placed_labels: list[tuple[float, float]] = []
         for idx_e, (u, v, d) in enumerate(G.edges(data=True)):
             x1, y1 = pos[u]
@@ -391,7 +533,6 @@ class FlowchartsGenerator(DomainGenerator):
             )
             ax.add_patch(arrow)
 
-            # Pick a label position along the edge that avoids colliding with previously placed badges
             best_pos = (sx * 0.52 + ex * 0.48, sy * 0.52 + ey * 0.48)
             for frac in (0.50, 0.38, 0.62, 0.30, 0.70):
                 cx = sx * (1 - frac) + ex * frac + (-dy / dist) * rad * 1.4
@@ -414,30 +555,19 @@ class FlowchartsGenerator(DomainGenerator):
                 zorder=5,
             )
 
-        # Draw nodes (branching decision nodes get subtle amber/indigo diamond indicator)
         for node in G.nodes():
             x, y = pos[node]
             is_branch = G.out_degree(node) >= 2 and node not in {flow["start"], flow["end"], blocked_node}
             if node == flow["start"]:
-                fc = theme["start"]
-                ec = "#16A34A"
-                label = f"START\n{node}"
+                fc, ec, label = theme["start"], "#16A34A", f"START\n{node}"
             elif node == flow["end"]:
-                fc = theme["end"]
-                ec = "#2563EB"
-                label = f"END\n{node}"
+                fc, ec, label = theme["end"], "#2563EB", f"END\n{node}"
             elif node == blocked_node:
-                fc = theme["blocked"]
-                ec = "#DC2626"
-                label = f"{node}\n[OFFLINE]"
+                fc, ec, label = theme["blocked"], "#DC2626", f"{node}\n[OFFLINE]"
             elif is_branch:
-                fc = "#EEF2FF"
-                ec = "#4F46E5"
-                label = f"◇ {node}"
+                fc, ec, label = "#EEF2FF", "#4F46E5", f"◇ {node}"
             else:
-                fc = theme["node_bg"]
-                ec = theme["border"]
-                label = node
+                fc, ec, label = theme["node_bg"], theme["border"], node
 
             box = mpatches.FancyBboxPatch(
                 (x - box_w / 2, y - box_h / 2),
@@ -451,15 +581,8 @@ class FlowchartsGenerator(DomainGenerator):
             )
             ax.add_patch(box)
             ax.text(
-                x,
-                y,
-                label,
-                ha="center",
-                va="center",
-                fontsize=9.2,
-                fontweight="bold",
-                color="#991B1B" if node == blocked_node else theme["text"],
-                zorder=6,
+                x, y, label, ha="center", va="center", fontsize=9.2, fontweight="bold",
+                color="#991B1B" if node == blocked_node else theme["text"], zorder=6,
             )
 
         xs = [p[0] for p in pos.values()]
@@ -468,10 +591,7 @@ class FlowchartsGenerator(DomainGenerator):
         ax.set_ylim(min(ys) - 1.3, max(ys) + 1.4)
         ax.set_title(
             f"{flow['title']}  (Edge weights in {flow['unit']})",
-            fontsize=14,
-            fontweight="bold",
-            color=theme["text"],
-            pad=14,
+            fontsize=14, fontweight="bold", color=theme["text"], pad=14,
         )
         ax.axis("off")
 

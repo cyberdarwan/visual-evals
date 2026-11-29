@@ -1,4 +1,4 @@
-"""Domain 3: 2D Architectural & Warehouse Floor Plans generator."""
+"""Domain 3: Irregular 2D Architectural & Warehouse Floor Plans (BSP Space Partitioning)."""
 
 from __future__ import annotations
 
@@ -17,7 +17,7 @@ from src.schema import Difficulty, VisualTask
 FACILITIES = [
     {
         "name": "office",
-        "title": "Corporate Office Floor Plan",
+        "title": "Corporate Office Architectural Blueprint",
         "rooms": [
             "Lobby", "Conf A", "Conf B", "Open Desk", "Server Rm", "Kitchen",
             "HR Suite", "Finance", "Exec Rm", "Storage", "Print Hub", "Exit Hall",
@@ -25,7 +25,7 @@ FACILITIES = [
     },
     {
         "name": "warehouse",
-        "title": "Logistics Warehouse Layout",
+        "title": "Logistics Warehouse Floor Plan",
         "rooms": [
             "Dock A", "Dock B", "Receiving", "Cold Zone", "Packing", "QC Lab",
             "Pallet Bay", "Hazmat", "Dispatch", "Office", "Tool Crib", "Exit Gate",
@@ -48,11 +48,73 @@ PLAN_THEMES = [
 ]
 
 
+def _bsp_partition(rng: Any, total_w: int, total_h: int, target_rooms: int) -> list[tuple[int, int, int, int]]:
+    """Generate realistic irregular architectural rooms via integer Binary Space Partitioning."""
+    rects: list[tuple[int, int, int, int]] = [(0, 0, total_w, total_h)]
+    min_side = 3
+
+    for _ in range(target_rooms * 4):
+        if len(rects) >= target_rooms:
+            break
+        splittable = [
+            i for i, (_, _, w, h) in enumerate(rects)
+            if w >= 2 * min_side or h >= 2 * min_side
+        ]
+        if not splittable:
+            break
+        # Prefer splitting larger rooms so proportions stay realistic
+        splittable.sort(key=lambda i: rects[i][2] * rects[i][3], reverse=True)
+        pick_pool = splittable[: max(1, min(3, len(splittable)))]
+        idx = rng.choice(pick_pool)
+        x, y, w, h = rects.pop(idx)
+
+        can_v = w >= 2 * min_side
+        can_h = h >= 2 * min_side
+        if can_v and can_h:
+            split_vertical = (w > h * 1.15) or (not (h > w * 1.15) and rng.random() < 0.5)
+        else:
+            split_vertical = can_v
+
+        if split_vertical:
+            cut = rng.randint(min_side, w - min_side)
+            rects.append((x, y, cut, h))
+            rects.append((x + cut, y, w - cut, h))
+        else:
+            cut = rng.randint(min_side, h - min_side)
+            rects.append((x, y, w, cut))
+            rects.append((x, y + cut, w, h - cut))
+
+    return rects
+
+
+def _shared_wall(
+    r1: tuple[int, int, int, int], r2: tuple[int, int, int, int]
+) -> tuple[str, float, float, float] | None:
+    """Return shared wall segment ('V'|'H', coord, start, end) if overlap >= 2m."""
+    x1, y1, w1, h1 = r1
+    x2, y2, w2, h2 = r2
+    # Vertical shared wall
+    if x1 + w1 == x2 or x2 + w2 == x1:
+        wx = float(x1 + w1 if x1 + w1 == x2 else x1)
+        lo = max(y1, y2)
+        hi = min(y1 + h1, y2 + h2)
+        if hi - lo >= 2:
+            return ("V", wx, float(lo), float(hi))
+    # Horizontal shared wall
+    if y1 + h1 == y2 or y2 + h2 == y1:
+        wy = float(y1 + h1 if y1 + h1 == y2 else y1)
+        lo = max(x1, x2)
+        hi = min(x1 + w1, x2 + w2)
+        if hi - lo >= 2:
+            return ("H", wy, float(lo), float(hi))
+    return None
+
+
 @register_domain
 class FloorPlansGenerator(DomainGenerator):
     domain_name = "floorplans"
     display_name = "2D Architectural Floor Plans"
-    description = "2D room blueprints with solid walls, explicit doorways, room dimensions, and restricted Red Zones testing spatial adjacency and pathfinding."
+    description = "Irregular BSP 2D architectural blueprints with proportional room areas, door-swing arcs, North compass, and Red Zones."
 
     def generate(
         self,
@@ -70,30 +132,30 @@ class FloorPlansGenerator(DomainGenerator):
         theme = rng.choice(PLAN_THEMES)
 
         if difficulty == "easy":
-            rows, cols = 2, 3  # 6 rooms
-            extra_door_prob = 0.25
+            total_w, total_h, target_rooms, extra_prob = 16, 10, 6, 0.25
         elif difficulty == "medium":
-            rows, cols = 3, 3  # 9 rooms
-            extra_door_prob = 0.30
+            total_w, total_h, target_rooms, extra_prob = 18, 12, 8, 0.30
         else:
-            rows, cols = 3, 4  # 12 rooms
-            extra_door_prob = 0.35
+            total_w, total_h, target_rooms, extra_prob = 20, 13, 10, 0.35
 
-        room_names = rng.sample(facility["rooms"], rows * cols)
-        grid: dict[tuple[int, int], str] = {}
-        coords: dict[str, tuple[int, int]] = {}
-        dims: dict[str, tuple[int, int]] = {}
-        idx = 0
-        for r in range(rows):
-            for c in range(cols):
-                name = room_names[idx]
-                grid[(r, c)] = name
-                coords[name] = (r, c)
-                dims[name] = (rng.randint(3, 9), rng.randint(3, 8))
-                idx += 1
+        rects = _bsp_partition(rng, total_w, total_h, target_rooms)
+        room_names = rng.sample(facility["rooms"], len(rects))
+        room_rects: dict[str, tuple[int, int, int, int]] = dict(zip(room_names, rects))
 
-        # Build connected doorway graph via randomized spanning tree + extra doors
-        doors = self._build_doors(rng, rows, cols, grid, extra_door_prob)
+        # Find all geometrically adjacent shared walls
+        shared_walls: dict[tuple[str, str], tuple[str, float, float, float]] = {}
+        geo_adj: dict[str, list[str]] = {n: [] for n in room_names}
+        for i in range(len(room_names)):
+            for j in range(i + 1, len(room_names)):
+                a, b = sorted([room_names[i], room_names[j]])
+                wall = _shared_wall(room_rects[a], room_rects[b])
+                if wall is not None:
+                    shared_walls[(a, b)] = wall
+                    geo_adj[a].append(b)
+                    geo_adj[b].append(a)
+
+        # Build connected doorway spanning tree + extra doors
+        doors = self._build_doors(rng, room_names, geo_adj, extra_prob)
         adj: dict[str, set[str]] = {n: set() for n in room_names}
         for a, b in doors:
             adj[a].add(b)
@@ -103,16 +165,16 @@ class FloorPlansGenerator(DomainGenerator):
             rng=rng,
             difficulty=difficulty,
             room_names=room_names,
-            dims=dims,
+            room_rects=room_rects,
             adj=adj,
         )
 
         self._render_floorplan(
             image_path=image_path,
-            rows=rows,
-            cols=cols,
-            grid=grid,
-            dims=dims,
+            total_w=total_w,
+            total_h=total_h,
+            room_rects=room_rects,
+            shared_walls=shared_walls,
             doors=doors,
             red_zones=red_zones,
             highlight_pair=highlight_pair,
@@ -125,7 +187,7 @@ class FloorPlansGenerator(DomainGenerator):
             seed=seed,
             domain=self.domain_name,
             difficulty=difficulty,
-            variant=f"{rows}x{cols}:{q_info['q_type']}",
+            variant=f"bsp_{len(room_names)}rm:{q_info['q_type']}",
             reasoning_skill=q_info["skill"],
             image_path=str(image_path),
             question=q_info["question"],
@@ -136,16 +198,17 @@ class FloorPlansGenerator(DomainGenerator):
             choices=q_info.get("choices", []),
             scene_graph={
                 "facility": facility["name"],
-                "grid_shape": [rows, cols],
+                "layout_type": "bsp_irregular",
+                "bounds_m": [total_w, total_h],
                 "rooms": {
                     name: {
-                        "row": coords[name][0],
-                        "col": coords[name][1],
-                        "width_m": dims[name][0],
-                        "height_m": dims[name][1],
-                        "area_sqm": dims[name][0] * dims[name][1],
+                        "x": x,
+                        "y": y,
+                        "width_m": w,
+                        "height_m": h,
+                        "area_sqm": w * h,
                     }
-                    for name in room_names
+                    for name, (x, y, w, h) in room_rects.items()
                 },
                 "doors": [list(pair) for pair in sorted(doors)],
                 "red_zones": sorted(red_zones),
@@ -156,39 +219,30 @@ class FloorPlansGenerator(DomainGenerator):
     @staticmethod
     def _build_doors(
         rng: Any,
-        rows: int,
-        cols: int,
-        grid: dict[tuple[int, int], str],
+        room_names: list[str],
+        geo_adj: dict[str, list[str]],
         extra_prob: float,
     ) -> set[tuple[str, str]]:
-        # Randomized DFS spanning tree ensures full connectivity
-        visited = {(0, 0)}
-        stack = [(0, 0)]
+        start = room_names[0]
+        visited = {start}
+        stack = [start]
         doors: set[tuple[str, str]] = set()
         while stack:
-            r, c = stack[-1]
-            neighbors = [
-                (nr, nc)
-                for nr, nc in [(r - 1, c), (r + 1, c), (r, c - 1), (r, c + 1)]
-                if 0 <= nr < rows and 0 <= nc < cols and (nr, nc) not in visited
-            ]
-            if neighbors:
-                nr, nc = rng.choice(neighbors)
-                visited.add((nr, nc))
-                a, b = sorted([grid[(r, c)], grid[(nr, nc)]])
-                doors.add((a, b))
-                stack.append((nr, nc))
+            curr = stack[-1]
+            unvisited = [nb for nb in geo_adj[curr] if nb not in visited]
+            if unvisited:
+                nxt = rng.choice(unvisited)
+                visited.add(nxt)
+                doors.add(tuple(sorted([curr, nxt])))
+                stack.append(nxt)
             else:
                 stack.pop()
 
-        # Add extra doors for alternative routes
-        for r in range(rows):
-            for c in range(cols):
-                for nr, nc in [(r + 1, c), (r, c + 1)]:
-                    if nr < rows and nc < cols:
-                        a, b = sorted([grid[(r, c)], grid[(nr, nc)]])
-                        if (a, b) not in doors and rng.random() < extra_prob:
-                            doors.add((a, b))
+        for a in room_names:
+            for b in geo_adj[a]:
+                pair = tuple(sorted([a, b]))
+                if pair not in doors and rng.random() < extra_prob:
+                    doors.add(pair)
         return doors
 
     @staticmethod
@@ -212,40 +266,39 @@ class FloorPlansGenerator(DomainGenerator):
         rng: Any,
         difficulty: Difficulty,
         room_names: list[str],
-        dims: dict[str, tuple[int, int]],
+        room_rects: dict[str, tuple[int, int, int, int]],
         adj: dict[str, set[str]],
     ) -> tuple[dict[str, Any], set[str], tuple[str, str] | None]:
+        areas = {n: room_rects[n][2] * room_rects[n][3] for n in room_names}
+
         if difficulty == "easy":
             q_type = rng.choice(["door_count", "largest_area"])
-            if q_type == "door_count":
-                target = rng.choice(room_names)
+            # Only ask largest_area if there is a strict unique maximum
+            max_area = max(areas.values())
+            max_rooms = [n for n in room_names if areas[n] == max_area]
+            if q_type == "largest_area" and len(max_rooms) == 1:
                 return (
                     {
-                        "q_type": q_type,
-                        "skill": "spatial_door_counting",
-                        "question": f"How many green doorways connect directly to '{target}'?",
-                        "answer_type": "integer",
-                        "ground_truth": len(adj[target]),
-                        "format_hint": "Respond with a single integer.",
+                        "q_type": "largest_area",
+                        "skill": "spatial_area_comparison",
+                        "question": "Which room has the largest floor area (width x height in m²)?",
+                        "answer_type": "choice",
+                        "ground_truth": max_rooms[0],
+                        "choices": list(room_names),
+                        "format_hint": f"Respond with the exact room name only: {', '.join(room_names)}.",
                     },
                     set(),
                     None,
                 )
-            # Ensure unique largest area
-            areas = {n: dims[n][0] * dims[n][1] for n in room_names}
-            best = max(room_names, key=lambda n: areas[n])
-            max_other = max(areas[n] for n in room_names if n != best)
-            if areas[best] <= max_other:
-                dims[best] = (9, 9)
+            target = rng.choice(room_names)
             return (
                 {
-                    "q_type": "largest_area",
-                    "skill": "spatial_area_comparison",
-                    "question": "Which room has the largest floor area (width x height in m²)?",
-                    "answer_type": "choice",
-                    "ground_truth": best,
-                    "choices": list(room_names),
-                    "format_hint": f"Respond with the exact room name only: {', '.join(room_names)}.",
+                    "q_type": "door_count",
+                    "skill": "spatial_door_counting",
+                    "question": f"How many green doorways connect directly to '{target}'?",
+                    "answer_type": "integer",
+                    "ground_truth": len(adj[target]),
+                    "format_hint": "Respond with a single integer.",
                 },
                 set(),
                 None,
@@ -256,7 +309,7 @@ class FloorPlansGenerator(DomainGenerator):
             if q_type == "adjacent_area_sum":
                 candidates = [n for n in room_names if len(adj[n]) >= 2]
                 target = rng.choice(candidates)
-                total_area = sum(dims[nb][0] * dims[nb][1] for nb in adj[target])
+                total_area = sum(areas[nb] for nb in adj[target])
                 return (
                     {
                         "q_type": q_type,
@@ -269,7 +322,6 @@ class FloorPlansGenerator(DomainGenerator):
                     set(),
                     None,
                 )
-            # Pick a pair with distance >= 2
             pairs = []
             for a in room_names:
                 for b in room_names:
@@ -291,11 +343,11 @@ class FloorPlansGenerator(DomainGenerator):
                 (a, b),
             )
 
-        # Hard: shortest path avoiding 1-2 Red Zones (restricted rooms)
+        # Hard: shortest doorway path avoiding 1-2 Restricted Red Zones
         best_setup = None
         candidates = [(a, b) for a in room_names for b in room_names if a < b]
         rng.shuffle(candidates)
-        for a, b in candidates[:40]:
+        for a, b in candidates[:45]:
             unrestricted = self._bfs_distance(adj, a, b, set())
             if unrestricted is None or unrestricted < 2:
                 continue
@@ -304,7 +356,6 @@ class FloorPlansGenerator(DomainGenerator):
             for rz in others:
                 d_with_rz = self._bfs_distance(adj, a, b, {rz})
                 if d_with_rz is not None and d_with_rz > unrestricted:
-                    # Try adding a second red zone if path remains valid
                     red_set = {rz}
                     for rz2 in others:
                         if rz2 != rz:
@@ -319,11 +370,9 @@ class FloorPlansGenerator(DomainGenerator):
                 break
 
         if best_setup is None:
-            # Fallback: pick any valid pair + 1 non-blocking red zone
             a, b = room_names[0], room_names[-1]
-            others = [n for n in room_names if n not in {a, b}]
             red_set = set()
-            for rz in others:
+            for rz in room_names[1:-1]:
                 if self._bfs_distance(adj, a, b, {rz}) is not None:
                     red_set = {rz}
                     break
@@ -350,33 +399,35 @@ class FloorPlansGenerator(DomainGenerator):
     def _render_floorplan(
         self,
         image_path: Path,
-        rows: int,
-        cols: int,
-        grid: dict[tuple[int, int], str],
-        dims: dict[str, tuple[int, int]],
+        total_w: int,
+        total_h: int,
+        room_rects: dict[str, tuple[int, int, int, int]],
+        shared_walls: dict[tuple[str, str], tuple[str, float, float, float]],
         doors: set[tuple[str, str]],
         red_zones: set[str],
         highlight_pair: tuple[str, str] | None,
         facility: dict[str, Any],
         theme: dict[str, str],
     ) -> None:
-        cell_w, cell_h = 3.0, 2.2
-        fig, ax = plt.subplots(figsize=(cols * 2.8 + 1.4, rows * 2.3 + 1.5), dpi=130)
+        fig, ax = plt.subplots(figsize=(11.8, 8.0), dpi=130)
         fig.patch.set_facecolor(theme["bg"])
         ax.set_facecolor(theme["bg"])
 
-        # Draw rooms
-        for (r, c), name in grid.items():
-            x = c * cell_w
-            y = (rows - 1 - r) * cell_h
+        # Subtle architectural 1m floor grid
+        for gx in range(total_w + 1):
+            ax.plot([gx, gx], [0, total_h], color="#94A3B8", alpha=0.14, linewidth=0.6, zorder=1)
+        for gy in range(total_h + 1):
+            ax.plot([0, total_w], [gy, gy], color="#94A3B8", alpha=0.14, linewidth=0.6, zorder=1)
+
+        # Draw proportional irregular rooms
+        for name, (x, y, w, h) in room_rects.items():
             is_red = name in red_zones
             is_endpoint = highlight_pair is not None and name in highlight_pair
-
             fc = theme["red"] if is_red else ("#FEF9C3" if is_endpoint else theme["room"])
             rect = mpatches.Rectangle(
                 (x, y),
-                cell_w,
-                cell_h,
+                w,
+                h,
                 facecolor=fc,
                 edgecolor=theme["wall"],
                 linewidth=4.0,
@@ -385,80 +436,82 @@ class FloorPlansGenerator(DomainGenerator):
             )
             ax.add_patch(rect)
 
-            w_m, h_m = dims[name]
-            sub = "RESTRICTED" if is_red else f"{w_m}m × {h_m}m"
-            pill_bg = {"boxstyle": "round,pad=0.22", "facecolor": "#FFFFFF", "edgecolor": theme["red_edge"], "alpha": 0.92} if is_red else None
+            sub = "RESTRICTED" if is_red else f"{w}m × {h}m"
+            pill_bg = {"boxstyle": "round,pad=0.22", "facecolor": "#FFFFFF", "edgecolor": theme["red_edge"], "alpha": 0.94} if is_red else None
+            fs = 10.5 if min(w, h) >= 4 else 9.0
             ax.text(
-                x + cell_w / 2,
-                y + cell_h * 0.58,
+                x + w / 2,
+                y + h * 0.58,
                 name,
                 ha="center",
                 va="center",
-                fontsize=11,
+                fontsize=fs,
                 fontweight="bold",
                 color=theme["red_edge"] if is_red else theme["text"],
                 bbox=pill_bg,
                 zorder=6,
             )
             ax.text(
-                x + cell_w / 2,
-                y + cell_h * 0.28,
+                x + w / 2,
+                y + h * 0.30,
                 sub,
                 ha="center",
                 va="center",
-                fontsize=8.8,
+                fontsize=8.3,
                 fontweight="bold" if is_red else "normal",
                 color=theme["red_edge"] if is_red else "#475569",
-                bbox={"boxstyle": "round,pad=0.16", "facecolor": "#FFFFFF", "edgecolor": "none", "alpha": 0.9} if is_red else None,
+                bbox={"boxstyle": "round,pad=0.14", "facecolor": "#FFFFFF", "edgecolor": "none", "alpha": 0.9} if is_red else None,
                 zorder=6,
             )
 
-        # Draw crisp green doorway openings + architectural quarter-circle door-swing arcs
-        for r in range(rows):
-            for c in range(cols):
-                name_a = grid[(r, c)]
-                x = c * cell_w
-                y = (rows - 1 - r) * cell_h
-                if c + 1 < cols:
-                    name_b = grid[(r, c + 1)]
-                    if tuple(sorted([name_a, name_b])) in doors:
-                        wx = x + cell_w
-                        cy = y + cell_h / 2
-                        ax.plot([wx, wx], [cy - 0.36, cy + 0.36], color=theme["bg"], linewidth=7.5, zorder=3)
-                        ax.plot([wx, wx], [cy - 0.36, cy + 0.36], color=theme["door"], linewidth=4.0, zorder=4)
-                        arc = mpatches.Arc((wx, cy - 0.36), 0.72, 0.72, angle=0, theta1=0, theta2=90, color=theme["door"], linewidth=1.2, linestyle="--", zorder=4)
-                        ax.add_patch(arc)
-                        ax.scatter([wx], [cy], color=theme["door"], s=34, zorder=5)
-                if r + 1 < rows:
-                    name_b = grid[(r + 1, c)]
-                    if tuple(sorted([name_a, name_b])) in doors:
-                        cx = x + cell_w / 2
-                        wy = y
-                        ax.plot([cx - 0.42, cx + 0.42], [wy, wy], color=theme["bg"], linewidth=7.5, zorder=3)
-                        ax.plot([cx - 0.42, cx + 0.42], [wy, wy], color=theme["door"], linewidth=4.0, zorder=4)
-                        arc = mpatches.Arc((cx - 0.42, wy), 0.84, 0.84, angle=0, theta1=0, theta2=90, color=theme["door"], linewidth=1.2, linestyle="--", zorder=4)
-                        ax.add_patch(arc)
-                        ax.scatter([cx], [wy], color=theme["door"], s=34, zorder=5)
+        # Draw green doorway openings + architectural door-swing arcs on exact shared walls
+        for pair in sorted(doors):
+            wall = shared_walls.get(pair)
+            if not wall:
+                continue
+            orient, coord, seg_lo, seg_hi = wall
+            mid = (seg_lo + seg_hi) / 2.0
+            half_door = min(0.65, (seg_hi - seg_lo) * 0.32)
+            if orient == "V":
+                ax.plot([coord, coord], [mid - half_door, mid + half_door], color=theme["bg"], linewidth=7.5, zorder=3)
+                ax.plot([coord, coord], [mid - half_door, mid + half_door], color=theme["door"], linewidth=4.0, zorder=4)
+                arc = mpatches.Arc(
+                    (coord, mid - half_door), half_door * 2, half_door * 2,
+                    angle=0, theta1=0, theta2=90, color=theme["door"], linewidth=1.2, linestyle="--", zorder=4
+                )
+                ax.add_patch(arc)
+                ax.scatter([coord], [mid], color=theme["door"], s=32, zorder=5)
+            else:
+                ax.plot([mid - half_door, mid + half_door], [coord, coord], color=theme["bg"], linewidth=7.5, zorder=3)
+                ax.plot([mid - half_door, mid + half_door], [coord, coord], color=theme["door"], linewidth=4.0, zorder=4)
+                arc = mpatches.Arc(
+                    (mid - half_door, coord), half_door * 2, half_door * 2,
+                    angle=0, theta1=0, theta2=90, color=theme["door"], linewidth=1.2, linestyle="--", zorder=4
+                )
+                ax.add_patch(arc)
+                ax.scatter([mid], [coord], color=theme["door"], s=32, zorder=5)
 
-        # Architectural North compass & scale bar in upper margin
-        top_y = rows * cell_h + 0.25
+        # Architectural North compass & scale bar
+        top_y = total_h + 0.65
         ax.annotate(
             "N",
-            xy=(cols * cell_w - 0.25, top_y + 0.28),
-            xytext=(cols * cell_w - 0.25, top_y - 0.12),
+            xy=(total_w - 0.5, top_y + 0.65),
+            xytext=(total_w - 0.5, top_y - 0.15),
             ha="center",
             va="center",
-            fontsize=9.5,
+            fontsize=10,
             fontweight="bold",
             color=theme["text"],
-            arrowprops={"arrowstyle": "-|>", "color": theme["text"], "lw": 1.6},
+            arrowprops={"arrowstyle": "-|>", "color": theme["text"], "lw": 1.8},
             zorder=6,
         )
-        ax.plot([0.1, 1.3], [top_y, top_y], color=theme["text"], linewidth=2.2, zorder=6)
-        ax.text(0.7, top_y + 0.14, "Scale: 5m", ha="center", va="bottom", fontsize=8.5, color=theme["text"], fontweight="bold")
+        ax.plot([0.2, 5.2], [top_y, top_y], color=theme["text"], linewidth=2.4, zorder=6)
+        ax.plot([0.2, 0.2], [top_y - 0.15, top_y + 0.15], color=theme["text"], linewidth=1.8, zorder=6)
+        ax.plot([5.2, 5.2], [top_y - 0.15, top_y + 0.15], color=theme["text"], linewidth=1.8, zorder=6)
+        ax.text(2.7, top_y + 0.22, "Scale: 5m (1 grid = 1m)", ha="center", va="bottom", fontsize=8.8, color=theme["text"], fontweight="bold")
 
-        ax.set_xlim(-0.4, cols * cell_w + 0.4)
-        ax.set_ylim(-0.6, rows * cell_h + 0.72)
+        ax.set_xlim(-0.6, total_w + 0.6)
+        ax.set_ylim(-0.9, total_h + 1.55)
         ax.set_aspect("equal")
         ax.axis("off")
 
@@ -468,8 +521,8 @@ class FloorPlansGenerator(DomainGenerator):
         ]
         if red_zones:
             legend_items.append(mpatches.Patch(facecolor=theme["red"], edgecolor=theme["red_edge"], hatch="///", label="Restricted Red Zone"))
-        ax.legend(handles=legend_items, loc="lower center", bbox_to_anchor=(0.5, -0.06), ncol=len(legend_items), frameon=True)
-        ax.set_title(facility["title"], fontsize=14, fontweight="bold", color=theme["text"], pad=12)
+        ax.legend(handles=legend_items, loc="lower center", bbox_to_anchor=(0.5, -0.05), ncol=len(legend_items), frameon=True)
+        ax.set_title(facility["title"], fontsize=14, fontweight="bold", color=theme["text"], pad=10)
 
         plt.tight_layout()
         fig.savefig(image_path, dpi=130, facecolor=theme["bg"], bbox_inches="tight")

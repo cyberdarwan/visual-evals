@@ -85,6 +85,10 @@ class FinancialChartsGenerator(DomainGenerator):
         scenario = rng.choice(SCENARIOS)
         theme = rng.choice(THEMES)
 
+        # Dual-panel cross-chart executive brief on alternating Medium/Hard tasks
+        if difficulty in {"medium", "hard"} and (task_index % 2 == 1):
+            return self._generate_dual_panel_report(rng, seed, difficulty, task_id, image_path, theme)
+
         if difficulty == "easy":
             n_series = rng.choice([2, 3])
             n_periods = 4
@@ -189,6 +193,101 @@ class FinancialChartsGenerator(DomainGenerator):
                 "palette_type": "close_hue" if palette in PALETTES_CLOSE_HUE else "distinct",
                 "has_target_line": target_line is not None,
             },
+        )
+
+    def _generate_dual_panel_report(
+        self,
+        rng: Any,
+        seed: int,
+        difficulty: Difficulty,
+        task_id: str,
+        image_path: Path,
+        theme: dict[str, str],
+    ) -> VisualTask:
+        """Render a 2-panel executive brief (Top: Revenue bars, Bottom: Operating Margin % line)."""
+        periods = ["Q1", "Q2", "Q3", "Q4", "Q5", "Q6"] if difficulty == "hard" else ["Q1", "Q2", "Q3", "Q4", "Q5"]
+        revs = [rng.randint(8, 28) * 10 for _ in periods]
+        margins = [rng.randint(12, 38) for _ in periods]
+
+        # Guarantee a strict unique peak revenue period
+        peak_idx = max(range(len(periods)), key=lambda i: revs[i])
+        for i in range(len(periods)):
+            if i != peak_idx and revs[i] >= revs[peak_idx] - 10:
+                revs[peak_idx] += 30
+
+        # Also guarantee unique min revenue period for question variety
+        min_idx = min(range(len(periods)), key=lambda i: revs[i])
+        for i in range(len(periods)):
+            if i != min_idx and revs[i] <= revs[min_idx] + 10:
+                revs[min_idx] = max(20, revs[min_idx] - 20)
+
+        ask_peak = rng.choice([True, False])
+        target_idx = peak_idx if ask_peak else min_idx
+        target_word = "HIGHEST" if ask_peak else "LOWEST"
+        gt_margin = margins[target_idx]
+
+        fig, (ax1, ax2) = plt.subplots(2, 1, figsize=(10.5, 7.6), dpi=130, sharex=True, gridspec_kw={"height_ratios": [1.15, 1.0]})
+        fig.patch.set_facecolor(theme["bg"])
+        x = np.arange(len(periods))
+
+        # Top panel: Revenue bars
+        ax1.set_facecolor(theme["ax_bg"])
+        bars = ax1.bar(x, revs, width=0.52, color="#2563EB", zorder=3)
+        if difficulty == "medium":
+            for b in bars:
+                h = int(b.get_height())
+                ax1.text(b.get_x() + b.get_width() / 2, h + 4, f"${h}K", ha="center", va="bottom", fontsize=9, fontweight="bold", color=theme["fg"])
+        ax1.set_ylabel("Revenue ($K)", color=theme["fg"], fontsize=10.5, fontweight="bold")
+        ax1.set_title("Executive Financial Brief — Quarterly Revenue & Operating Margin", color=theme["fg"], fontsize=13.5, fontweight="bold", pad=12)
+        ax1.yaxis.grid(True, linestyle="--", alpha=0.6, color=theme["grid"], zorder=0)
+        ax1.tick_params(colors=theme["fg"])
+        ax1.spines["top"].set_visible(False)
+        ax1.spines["right"].set_visible(False)
+
+        # Bottom panel: Operating Margin % line
+        ax2.set_facecolor(theme["ax_bg"])
+        ax2.plot(x, margins, marker="o", linewidth=2.6, markersize=8, color="#0D9488", zorder=4)
+        for i, m in enumerate(margins):
+            ax2.annotate(f"{m}%", (x[i], m), textcoords="offset points", xytext=(0, 9), ha="center", fontsize=9.2, fontweight="bold", color=theme["fg"])
+        ax2.set_xticks(x)
+        ax2.set_xticklabels(periods, color=theme["fg"], fontsize=10.5, fontweight="bold")
+        ax2.set_ylabel("Operating Margin (%)", color=theme["fg"], fontsize=10.5, fontweight="bold")
+        ax2.set_ylim(0, max(margins) + 12)
+        ax2.yaxis.grid(True, linestyle="--", alpha=0.6, color=theme["grid"], zorder=0)
+        ax2.tick_params(colors=theme["fg"])
+        ax2.spines["top"].set_visible(False)
+        ax2.spines["right"].set_visible(False)
+
+        plt.tight_layout()
+        fig.savefig(image_path, dpi=130, facecolor=theme["bg"], bbox_inches="tight")
+        plt.close(fig)
+
+        return VisualTask(
+            task_id=task_id,
+            seed=seed,
+            domain=self.domain_name,
+            difficulty=difficulty,
+            variant=f"dual_panel:cross_panel_{target_word.lower()}_margin",
+            reasoning_skill="cross_panel_visual_join",
+            image_path=str(image_path),
+            question=(
+                f"Look at BOTH charts. In the quarter with the {target_word} Revenue (top chart), "
+                f"what was the Operating Margin (%) shown in the bottom chart?"
+            ),
+            answer_type="integer",
+            ground_truth=str(gt_margin),
+            answer_format_hint="Respond with a single integer percentage value (without the % sign).",
+            numeric_tolerance=0.0,
+            choices=[],
+            scene_graph={
+                "chart_type": "dual_panel",
+                "theme": theme["name"],
+                "periods": periods,
+                "revenue": revs,
+                "margin_pct": margins,
+                "target_mode": target_word.lower(),
+            },
+            metadata={"n_panels": 2, "n_periods": len(periods)},
         )
 
     def _build_question(

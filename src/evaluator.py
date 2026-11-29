@@ -58,6 +58,7 @@ def grade_prediction(task: VisualTask, pred: ModelPrediction) -> GradeResult:
     gt = str(task.ground_truth).strip()
 
     if not parsed:
+        fmode = "reasoning_budget_exhausted" if pred.finish_reason == "length" else "empty_or_unparseable"
         return GradeResult(
             task_id=task.task_id,
             model_name=pred.model_name,
@@ -69,12 +70,13 @@ def grade_prediction(task: VisualTask, pred: ModelPrediction) -> GradeResult:
             parsed_answer=parsed,
             raw_response=pred.raw_response,
             is_correct=False,
-            failure_mode="empty_or_unparseable",
+            failure_mode=fmode,
             perturbation=task.perturbation,
             base_task_id=task.base_task_id,
             latency_ms=pred.latency_ms,
             prompt_tokens=pred.prompt_tokens,
             completion_tokens=pred.completion_tokens,
+            finish_reason=pred.finish_reason,
             estimated_cost_usd=est_cost,
             cached=pred.cached,
         )
@@ -104,12 +106,15 @@ def grade_prediction(task: VisualTask, pred: ModelPrediction) -> GradeResult:
                     )
         except ValueError:
             is_correct = False
-            failure_mode = "empty_or_unparseable"
+            failure_mode = "reasoning_budget_exhausted" if pred.finish_reason == "length" else "empty_or_unparseable"
 
     elif task.answer_type == "yes_no":
         is_correct = parsed.lower() == gt.lower()
         if not is_correct:
-            failure_mode = "boolean_inversion" if parsed.lower() in {"yes", "no"} else "empty_or_unparseable"
+            if pred.finish_reason == "length":
+                failure_mode = "reasoning_budget_exhausted"
+            else:
+                failure_mode = "boolean_inversion" if parsed.lower() in {"yes", "no"} else "empty_or_unparseable"
 
     elif task.answer_type == "choice":
         is_correct = parsed.lower() == gt.lower()
@@ -123,12 +128,12 @@ def grade_prediction(task: VisualTask, pred: ModelPrediction) -> GradeResult:
                 else:
                     failure_mode = "wrong_entity_or_choice"
             else:
-                failure_mode = "invalid_choice_format"
+                failure_mode = "reasoning_budget_exhausted" if pred.finish_reason == "length" else "invalid_choice_format"
 
     else:
         is_correct = parsed.lower() == gt.lower()
         if not is_correct:
-            failure_mode = "wrong_string_answer"
+            failure_mode = "reasoning_budget_exhausted" if pred.finish_reason == "length" else "wrong_string_answer"
 
     return GradeResult(
         task_id=task.task_id,
@@ -148,6 +153,7 @@ def grade_prediction(task: VisualTask, pred: ModelPrediction) -> GradeResult:
         latency_ms=pred.latency_ms,
         prompt_tokens=pred.prompt_tokens,
         completion_tokens=pred.completion_tokens,
+        finish_reason=pred.finish_reason,
         estimated_cost_usd=est_cost,
         cached=pred.cached,
     )
@@ -166,13 +172,14 @@ def evaluate_models(
     total_calls = len(tasks) * len(adapters)
     call_num = 0
     for adapter in adapters:
+        max_tok = int(getattr(adapter, "max_tokens", 4096))
         for task in tasks:
             call_num += 1
-            pred = cache.get(adapter.model_name, task) if cache else None
+            pred = cache.get(adapter.model_name, task, max_tokens=max_tok) if cache else None
             if pred is None:
                 pred = adapter.predict(task)
                 if cache:
-                    cache.put(adapter.model_name, task, pred)
+                    cache.put(adapter.model_name, task, pred, max_tokens=max_tok)
             grade = grade_prediction(task, pred)
             predictions.append(pred)
             grades.append(grade)

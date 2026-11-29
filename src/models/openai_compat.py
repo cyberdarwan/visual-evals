@@ -27,6 +27,7 @@ class OpenAICompatVLMAdapter(VLMAdapter):
         api_key: str | None = None,
         delay_seconds: float = 1.5,
         max_retries: int = 3,
+        max_tokens: int = 4096,
     ) -> None:
         if provider not in PROVIDER_CONFIG:
             raise ValueError(f"Unsupported provider '{provider}'. Choose from: {', '.join(PROVIDER_CONFIG)}")
@@ -37,6 +38,7 @@ class OpenAICompatVLMAdapter(VLMAdapter):
         self.api_key = api_key or os.getenv(env_var, "")
         self.delay_seconds = delay_seconds
         self.max_retries = max_retries
+        self.max_tokens = max_tokens
         if not self.api_key:
             raise ValueError(f"{env_var} is not set. Add it to .env or export {env_var}.")
 
@@ -63,7 +65,7 @@ class OpenAICompatVLMAdapter(VLMAdapter):
                 resp = self._client.chat.completions.create(
                     model=self.model_id,
                     temperature=0.0,
-                    max_tokens=512,
+                    max_tokens=self.max_tokens,
                     messages=[
                         {
                             "role": "user",
@@ -79,7 +81,9 @@ class OpenAICompatVLMAdapter(VLMAdapter):
                 )
                 self._last_call = time.perf_counter()
                 latency_ms = round((self._last_call - t0) * 1000, 2)
-                raw = (resp.choices[0].message.content or "").strip()
+                choice = resp.choices[0]
+                raw = (choice.message.content or "").strip()
+                finish_reason = str(getattr(choice, "finish_reason", "stop") or "stop")
                 usage = getattr(resp, "usage", None)
                 p_tok = int(getattr(usage, "prompt_tokens", 0) or 0)
                 c_tok = int(getattr(usage, "completion_tokens", 0) or 0)
@@ -91,9 +95,13 @@ class OpenAICompatVLMAdapter(VLMAdapter):
                     latency_ms=latency_ms,
                     prompt_tokens=p_tok,
                     completion_tokens=c_tok,
+                    finish_reason=finish_reason,
+                    max_tokens=self.max_tokens,
                 )
             except Exception as exc:
                 last_error = str(exc)
+                if any(code in last_error for code in ("401", "403", "invalid_api_key")):
+                    break
                 if attempt < self.max_retries - 1:
                     is_429 = "429" in last_error or "rate_limit" in last_error.lower()
                     wait_s = (35.0 * (attempt + 1)) if is_429 else min(15.0, (2 ** attempt) * 2.5)
@@ -106,5 +114,7 @@ class OpenAICompatVLMAdapter(VLMAdapter):
             raw_response="",
             parsed_answer="",
             latency_ms=latency_ms,
+            finish_reason="error",
+            max_tokens=self.max_tokens,
             error=last_error,
         )
