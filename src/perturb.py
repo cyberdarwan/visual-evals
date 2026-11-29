@@ -11,7 +11,7 @@ from typing import Sequence
 import numpy as np
 from PIL import Image, ImageDraw, ImageEnhance, ImageFilter, ImageFont
 
-SUPPORTED_PERTURBATIONS = ("clean", "compressed", "scan_noise", "phone_photo")
+SUPPORTED_PERTURBATIONS = ("clean", "compressed", "scan_noise", "phone_photo", "blind")
 
 
 def _seeded_rng(task_id: str, perturbation: str) -> random.Random:
@@ -41,6 +41,20 @@ def apply_perturbation(src_path: Path, dst_path: Path, perturbation: str, task_i
     with Image.open(src_path) as im:
         rgb = im.convert("RGB")
     w, h = rgb.size
+
+    if perturbation == "blind":
+        # Blind / Text-Only Control: strips all visual evidence to verify zero language-shortcut leakage
+        blank = Image.new("RGB", (w, h), "#F8FAFC")
+        draw = ImageDraw.Draw(blank)
+        for bx in range(40, w - 40, 120):
+            draw.line([bx, 40, bx, h - 40], fill="#E2E8F0", width=1)
+        try:
+            font = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 28)
+        except OSError:
+            font = ImageFont.load_default()
+        draw.text((w // 2 - 220, h // 2 - 16), "[IMAGE WITHHELD — BLIND CONTROL]", fill="#64748B", font=font)
+        blank.save(dst_path, format="PNG")
+        return dst_path
 
     if perturbation == "compressed":
         small = rgb.resize((int(w * 0.72), int(h * 0.72)), Image.Resampling.BILINEAR)

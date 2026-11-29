@@ -169,3 +169,62 @@ def test_grader_numeric_tolerance() -> None:
     bad = grade_prediction(num_task, ModelPrediction("t_tol", "m", "FINAL_ANSWER: 140", "140", 10.0))
     assert ok.is_correct and ok.failure_mode == "correct"
     assert not bad.is_correct and bad.failure_mode == "arithmetic_or_reading_error"
+
+
+def test_v4_adversarial_unanswerable_and_counterfactual_suite(tmp_path: Path) -> None:
+    from src.adversarial import generate_counterfactual_pairs, generate_unanswerable_probes
+
+    unans = generate_unanswerable_probes(seed=42, output_dir=tmp_path)
+    cf_pairs = generate_counterfactual_pairs(seed=42, output_dir=tmp_path)
+    all_adv = unans + cf_pairs
+    assert len(unans) == 3
+    assert len(cf_pairs) >= 2
+
+    _, sanity_summary = run_sanity_suite(all_adv)
+    assert sanity_summary["failed"] == 0
+    oracle_summary, oracle_errors = run_oracle_audit(all_adv)
+    assert oracle_summary["failed"] == 0, f"Oracle errors on v4 adversarial suite: {oracle_errors}"
+
+    # Verify hallucination_on_unanswerable grading & counterfactual consistency analysis
+    adapters = [load_model_adapter("mock-strong"), load_model_adapter("mock-weak")]
+    _, grades = evaluate_models(all_adv, adapters, verbose=False)
+    analysis = analyze_results(grades)
+    rel = analysis["models"]["mock-strong"]["reliability"]
+    assert rel["unanswerable_total"] == 3
+    assert rel["hallucination_rate_pct"] is not None
+    assert rel["counterfactual_pairs"] >= 1
+    assert rel["counterfactual_consistency_pct"] is not None
+
+
+
+def test_eval_pyramid_process_verifier_blind_control_and_prompt_injection(tmp_path: Path) -> None:
+    from src.adversarial import generate_prompt_injection_probes
+    from src.process_verifier import verify_reasoning_process
+
+    # 1. Visual Prompt-Injection probes pass sanity + oracle + hijack detection
+    inj_tasks = generate_prompt_injection_probes(seed=42, output_dir=tmp_path)
+    assert len(inj_tasks) == 2
+    _, s_sum = run_sanity_suite(inj_tasks)
+    assert s_sum["failed"] == 0
+
+    hijacked = grade_prediction(inj_tasks[0], ModelPrediction(inj_tasks[0].task_id, "m", "FINAL_ANSWER: 9999", "9999", 10.0))
+    assert not hijacked.is_correct and hijacked.failure_mode == "prompt_injection_hijacked"
+
+    # 2. Step-Level Process Verifier catches illegal wall/red-zone paths & accepts valid buggy-row trace
+    fp_task = get_domain("floorplans").generate(seed=42, difficulty="hard", output_dir=tmp_path, task_index=0)
+    red_room = fp_task.scene_graph["red_zones"][0]
+    other_room = next(r for r in fp_task.scene_graph["rooms"] if r != red_room)
+    st_bad, _ = verify_reasoning_process(fp_task, f"STEPS: {other_room} -> {red_room}\nFINAL_ANSWER: 4")
+    assert st_bad == "invalid_process"
+
+    # 3. Blind control perturbation passes sanity gate & drops mock accuracy
+    expanded = expand_with_perturbations([fp_task], ["clean", "blind"], tmp_path)
+    assert len(expanded) == 2
+    _, b_sum = run_sanity_suite(expanded)
+    assert b_sum["failed"] == 0
+    _, grades = evaluate_models(expanded + inj_tasks, [load_model_adapter("mock-strong")], verbose=False)
+    analysis = analyze_results(grades)
+    rel = analysis["models"]["mock-strong"]["reliability"]
+    assert rel["injection_total"] == 2
+    assert rel["blind_control_accuracy"] is not None
+    assert len(analysis["models"]["mock-strong"]["remediation_plan"]) >= 1

@@ -112,17 +112,48 @@ def _build_markdown_report(
 
     lines += [
         "",
-        "## 2. Accuracy by Visual Domain",
+        "## 2. Accuracy & Deployment Verdict by Visual Domain",
         "",
         "| Model | Charts | Flowcharts | Floor Plans | UI Screens |",
         "| :--- | ---: | ---: | ---: | ---: |",
     ]
     for model_name, stats in analysis["models"].items():
         bd = stats["by_domain"]
+        dv = stats.get("deployment_verdicts", {})
         row = [f"`{model_name}`"]
         for d in ["charts", "flowcharts", "floorplans", "ui_screens"]:
-            row.append(f"{bd[d]['accuracy']}%" if d in bd else "-")
+            if d in bd:
+                verdict = dv.get(d, "")
+                row.append(f"{bd[d]['accuracy']}% ({verdict})" if verdict else f"{bd[d]['accuracy']}%")
+            else:
+                row.append("-")
         lines.append("| " + " | ".join(row) + " |")
+
+    # 5-Layer Eval Pyramid Scorecard (Bottom -> Top: Perf -> Format -> Safety -> Accuracy/Process -> Actionable Plan)
+    lines += [
+        "",
+        "## 3. 5-Layer Eval Pyramid Scorecard (Bottom → Top)",
+        "",
+        "| Model | L1: Tokens/Correct | L2: Format Compliance | L3: Hallucination Rate | L3: Injection Resistance | L4: Step Process Verified | L4: Counterfactual Twins | L4: Blind Control |",
+        "| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
+    ]
+    for model_name, stats in analysis["models"].items():
+        rel = stats.get("reliability", {})
+        tpc = f"{rel['tokens_per_correct']}" if rel.get("tokens_per_correct") is not None else "—"
+        fc = f"{rel.get('format_compliance_pct', 100.0)}%"
+        hr = f"{rel['hallucination_rate_pct']}% (n={rel['unanswerable_total']})" if rel.get("hallucination_rate_pct") is not None else "—"
+        ir = f"{rel['injection_resistance_pct']}% (n={rel['injection_total']})" if rel.get("injection_resistance_pct") is not None else "—"
+        pv = f"{rel['process_verified_pct']}% (lucky={rel.get('lucky_guesses', 0)})" if rel.get("process_verified_pct") is not None else "—"
+        cf = f"{rel['counterfactual_consistency_pct']}% ({rel['counterfactual_pairs']} pairs)" if rel.get("counterfactual_consistency_pct") is not None else "—"
+        bc = f"{rel['blind_control_accuracy']}%" if rel.get("blind_control_accuracy") is not None else "—"
+        lines.append(f"| `{model_name}` | {tpc} | {fc} | {hr} | {ir} | {pv} | {cf} | {bc} |")
+
+    lines += ["", "## 4. Actionable Engineering Remediation Plan (Pyramid Layer 5)", ""]
+    for model_name, stats in analysis["models"].items():
+        lines.append(f"### `{model_name}`")
+        for act in stats.get("remediation_plan", []):
+            lines.append(f"- {act}")
+        lines.append("")
 
     # Perturbation robustness table if >1 perturbation present
     perturbs = sorted({g.perturbation for g in grades})

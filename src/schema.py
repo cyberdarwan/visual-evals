@@ -30,6 +30,8 @@ class VisualTask:
     metadata: dict[str, Any] = field(default_factory=dict)
     perturbation: str = "clean"
     base_task_id: str = ""
+    probe_type: str = "standard"
+    pair_id: str = ""
 
     def __post_init__(self) -> None:
         if not self.base_task_id:
@@ -96,11 +98,16 @@ class GradeResult:
     failure_mode: str
     perturbation: str = "clean"
     base_task_id: str = ""
+    probe_type: str = "standard"
+    pair_id: str = ""
     numeric_error: float | None = None
     latency_ms: float = 0.0
     prompt_tokens: int = 0
     completion_tokens: int = 0
     finish_reason: str = "stop"
+    format_compliant: bool = True
+    process_status: str = "not_applicable"
+    process_note: str = ""
     estimated_cost_usd: float = 0.0
     cached: bool = False
     error: str | None = None

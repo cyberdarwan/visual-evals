@@ -20,6 +20,26 @@ def verify_task_oracle(task: VisualTask) -> tuple[bool, str]:
     if not sg:
         return False, "Missing scene_graph"
 
+    if sg.get("unanswerable"):
+        ok = str(task.ground_truth).upper() == "UNANSWERABLE"
+        if ok and task.domain == "floorplans":
+            # Independently verify BFS confirms NO path exists avoiding red_zones
+            rooms = sg["rooms"]
+            adj: dict[str, set[str]] = {r: set() for r in rooms}
+            for a, b in sg["doors"]:
+                adj[a].add(b); adj[b].add(a)
+            red = set(sg.get("red_zones", []))
+            q = deque([sg["start"]])
+            seen = {sg["start"]}
+            while q:
+                c = q.popleft()
+                if c == sg["dest"]:
+                    return False, "Unanswerable floorplan actually has a valid path!"
+                for nb in adj[c]:
+                    if nb not in seen and nb not in red:
+                        seen.add(nb); q.append(nb)
+        return ok, "ok" if ok else "Unanswerable probe must have GT=UNANSWERABLE"
+
     try:
         if task.domain == "flowcharts":
             return _verify_flowchart(task, sg)
@@ -157,7 +177,7 @@ def _verify_ui_screen(task: VisualTask, sg: dict) -> tuple[bool, str]:
     if recomputed_true != int(sg["true_total"]):
         return False, f"UI true_total mismatch: {recomputed_true} != {sg['true_total']}"
 
-    defect = sg["defect_type"]
+    defect = sg.get("defect_type", "none")
     if task.reasoning_skill == "ui_data_verification":
         expected = "Yes" if recomputed_disp == int(sg["displayed_total"]) else "No"
         ok = expected == task.ground_truth
@@ -172,6 +192,11 @@ def _verify_ui_screen(task: VisualTask, sg: dict) -> tuple[bool, str]:
 
 
 def _verify_chart(task: VisualTask, sg: dict) -> tuple[bool, str]:
+    if sg.get("chart_type") == "truncated_bar":
+        vals = sg["values"]
+        expected = str(abs(int(vals[sg["p2"]]) - int(vals[sg["p1"]])))
+        ok = expected == str(task.ground_truth)
+        return ok, "ok" if ok else f"Truncated chart oracle mismatch: expected {expected}, got {task.ground_truth}"
     if sg.get("chart_type") == "dual_panel":
         revs = sg["revenue"]
         margins = sg["margin_pct"]

@@ -83,6 +83,7 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument("--models", nargs="+", default=None, help="Models to evaluate (e.g. mock-strong or gemini:gemini-2.5-flash)")
     parser.add_argument("--max-tokens", type=int, default=None, help="Standardized output token cap per model call (default: 4096)")
+    parser.add_argument("--adversarial", action="store_true", help="Append UNANSWERABLE hallucination probes & Causal Counterfactual Twin Pairs")
     parser.add_argument("--delay", type=float, default=None, help="Polite delay in seconds between live API calls")
     parser.add_argument("--cache", action="store_true", help="Enable SHA-256 disk response caching for resumable $0 re-runs")
     parser.add_argument("--cache-path", type=Path, default=Path("cache/predictions_cache.json"), help="Disk cache JSON path")
@@ -101,6 +102,7 @@ def parse_args() -> argparse.Namespace:
     args.perturb = args.perturb if args.perturb is not None else list(cfg.get("perturbations", ["clean"]))
     args.models = args.models if args.models is not None else list(cfg.get("models", ["mock-strong", "mock-weak"]))
     args.max_tokens = args.max_tokens if args.max_tokens is not None else int(cfg.get("max_tokens", 4096))
+    args.adversarial = bool(args.adversarial or cfg.get("adversarial", False))
     args.delay = args.delay if args.delay is not None else float(cfg.get("delay", 2.0))
     args.cache = bool(args.cache or cfg.get("use_cache", False))
     return args
@@ -114,7 +116,7 @@ def main() -> None:
 
     print(
         f"=== Visual Task Factory | seed={args.seed} | domains={args.domains} | "
-        f"difficulties={args.difficulties} | perturb={args.perturb} | max_tokens={args.max_tokens} ==="
+        f"difficulties={args.difficulties} | perturb={args.perturb} | max_tokens={args.max_tokens} | adversarial={args.adversarial} ==="
     )
     clean_tasks = generate_benchmark_suite(
         seed=args.seed,
@@ -123,6 +125,17 @@ def main() -> None:
         tasks_per_difficulty=args.tasks_per_difficulty,
         images_dir=images_dir,
     )
+    if args.adversarial:
+        from src.adversarial import (
+            generate_counterfactual_pairs,
+            generate_prompt_injection_probes,
+            generate_unanswerable_probes,
+        )
+
+        clean_tasks.extend(generate_unanswerable_probes(args.seed, images_dir))
+        clean_tasks.extend(generate_counterfactual_pairs(args.seed, images_dir))
+        clean_tasks.extend(generate_prompt_injection_probes(args.seed, images_dir))
+
     tasks = expand_with_perturbations(clean_tasks, args.perturb, images_dir)
     print(f"Prepared {len(tasks)} visual tasks ({len(clean_tasks)} base x {len(args.perturb)} perturbation modes)")
 
@@ -149,7 +162,9 @@ def main() -> None:
 
     cache = PredictionCache(args.cache_path) if args.cache else None
     adapters = [load_model_adapter(m, delay_seconds=args.delay, max_tokens=args.max_tokens) for m in args.models]
-    predictions, grades = evaluate_models(tasks, adapters, cache=cache, verbose=True)
+    predictions, grades = evaluate_models(
+        tasks, adapters, cache=cache, checkpoint_path=out_dir / "grades_checkpoint.jsonl", verbose=True
+    )
     analysis = analyze_results(grades, baseline_path=args.compare_baseline)
     paths = save_run_artifacts(
         out_dir, args.seed, tasks, sanity_results, sanity_summary, oracle_summary, predictions, grades, analysis

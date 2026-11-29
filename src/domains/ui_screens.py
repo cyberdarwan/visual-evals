@@ -64,6 +64,10 @@ ITEMS = [
     "Edge CDN Bandwidth",
     "Audit Log Retention",
     "Support SLA Add-on",
+    "Zero-Trust VPN Gateway",
+    "KMS Hardware Encryption",
+    "Real-Time SIEM Stream",
+    "Multi-Region Failover",
 ]
 
 
@@ -113,7 +117,7 @@ class UIScreensGenerator(DomainGenerator):
         if archetype_roll == 2:
             return self._generate_checkout_modal(rng, seed, difficulty, task_id, image_path, theme)
 
-        n_rows = 4 if difficulty == "easy" else (5 if difficulty == "medium" else 6)
+        n_rows = 4 if difficulty == "easy" else (5 if difficulty == "medium" else 10)
         item_names = rng.sample(ITEMS, n_rows)
         base_id = rng.randint(101, 450)
 
@@ -344,53 +348,71 @@ class UIScreensGenerator(DomainGenerator):
         displayed_total: int,
         overlap_bug: bool,
         clipped_bug: bool = False,
+        redacted_row_idx: int | None = None,
     ) -> None:
-        W, H = 1280, 760
-        SIDEBAR_W = 190
+        dense = len(rows) > 6
+        W, H = 1360, (920 if dense else 800)
+        CHROME_H = 42
+        SIDEBAR_W = 196
         img = Image.new("RGB", (W, H), theme["bg"])
         draw = ImageDraw.Draw(img)
 
-        f_title = _load_font(24, bold=True)
-        f_sub = _load_font(15, bold=False)
-        f_kpi_lbl = _load_font(14, bold=False)
-        f_kpi_val = _load_font(26, bold=True)
-        f_th = _load_font(15, bold=True)
-        f_td = _load_font(15, bold=False)
-        f_td_bold = _load_font(15, bold=True)
-        f_badge = _load_font(12, bold=True)
+        f_title = _load_font(22, bold=True)
+        f_sub = _load_font(14, bold=False)
+        f_kpi_lbl = _load_font(13, bold=False)
+        f_kpi_val = _load_font(24, bold=True)
+        f_th = _load_font(14, bold=True)
+        f_td = _load_font(14 if not dense else 13, bold=False)
+        f_td_bold = _load_font(14 if not dense else 13, bold=True)
+        f_badge = _load_font(11, bold=True)
+
+        # Authentic Browser / Window Chrome Bar
+        draw.rectangle([0, 0, W, CHROME_H], fill="#1E293B")
+        for idx_dot, col_dot in enumerate(["#EF4444", "#F59E0B", "#22C55E"]):
+            cx = 20 + idx_dot * 20
+            draw.ellipse([cx - 6, CHROME_H // 2 - 6, cx + 6, CHROME_H // 2 + 6], fill=col_dot)
+        draw.rounded_rectangle([110, 8, W - 260, CHROME_H - 8], radius=6, fill="#0F172A", outline="#334155", width=1)
+        slug = app_name.lower().replace(" ", "")
+        draw.text((126, 13), f"https://app.{slug}.io/enterprise/audit/fy26-q4", fill="#94A3B8", font=_load_font(12))
+        draw.ellipse([W - 44, 9, W - 18, 35], fill=theme["accent"])
+        draw.text((W - 38, 15), "AD", fill="#FFFFFF", font=_load_font(11, bold=True))
 
         # Left SaaS Sidebar
-        draw.rectangle([0, 0, SIDEBAR_W, H], fill=theme["header"])
-        draw.text((22, 22), app_name, fill=theme["header_fg"], font=_load_font(20, bold=True))
-        nav_items = ["Overview", "Invoices", "Audits", "Reports", "Settings"]
+        draw.rectangle([0, CHROME_H, SIDEBAR_W, H], fill=theme["header"])
+        draw.text((22, CHROME_H + 20), app_name, fill=theme["header_fg"], font=_load_font(19, bold=True))
+        nav_items = ["Overview", "Invoices", "Audits", "Reports", "Compliance", "Settings"]
         for i, nav in enumerate(nav_items):
-            ny = 96 + i * 48
+            ny = CHROME_H + 86 + i * 44
             if nav == "Invoices":
-                draw.rounded_rectangle([14, ny - 6, SIDEBAR_W - 14, ny + 32], radius=8, fill=theme["accent"])
+                draw.rounded_rectangle([14, ny - 6, SIDEBAR_W - 14, ny + 30], radius=8, fill=theme["accent"])
                 draw.text((28, ny + 4), nav, fill="#FFFFFF", font=f_td_bold)
             else:
                 draw.text((28, ny + 4), nav, fill="#94A3B8", font=f_td)
-        draw.text((22, H - 36), "v2.4 Enterprise", fill="#64748B", font=f_badge)
+        draw.text((22, H - 32), "Enterprise v3.2", fill="#64748B", font=f_badge)
 
         # Top workspace header bar
         main_x = SIDEBAR_W + 28
-        draw.rectangle([SIDEBAR_W, 0, W, 74], fill=theme["card"])
-        draw.line([SIDEBAR_W, 74, W, 74], fill=theme["border"], width=2)
-        draw.text((main_x, 16), subtitle, fill=theme["fg"], font=f_title)
-        draw.text((main_x, 46), "Automated Financial Reconciliation Console", fill=theme["muted"], font=f_sub)
+        top_y = CHROME_H
+        draw.rectangle([SIDEBAR_W, top_y, W, top_y + 70], fill=theme["card"])
+        draw.line([SIDEBAR_W, top_y + 70, W, top_y + 70], fill=theme["border"], width=2)
+        draw.text((main_x, top_y + 14), subtitle, fill=theme["fg"], font=f_title)
+        draw.text((main_x, top_y + 42), "Automated Financial Reconciliation Console  ·  Filter: FY26-Q4", fill=theme["muted"], font=f_sub)
 
-        # Export CTA button (with deliberate clipped_text defect when clipped_bug=True)
+        # Search pill + Export CTA button
+        draw.rounded_rectangle([W - 415, top_y + 18, W - 195, top_y + 52], radius=8, fill=theme["row_alt"], outline=theme["border"], width=1)
+        draw.text((W - 400, top_y + 27), "Search row ID or SKU...", fill=theme["muted"], font=_load_font(13))
+
         if clipped_bug:
-            draw.rounded_rectangle([W - 115, 20, W - 28, 54], radius=8, fill=theme["accent"])
-            draw.text((W - 108, 28), "Export CSV Report...", fill="#FFFFFF", font=f_td_bold)
+            draw.rounded_rectangle([W - 115, top_y + 18, W - 28, top_y + 52], radius=8, fill=theme["accent"])
+            draw.text((W - 108, top_y + 26), "Export CSV Report...", fill="#FFFFFF", font=f_td_bold)
         else:
-            draw.rounded_rectangle([W - 175, 20, W - 28, 54], radius=8, fill=theme["accent"])
-            draw.text((W - 150, 28), "Export CSV", fill="#FFFFFF", font=f_td_bold)
+            draw.rounded_rectangle([W - 175, top_y + 18, W - 28, top_y + 52], radius=8, fill=theme["accent"])
+            draw.text((W - 150, top_y + 26), "Export CSV", fill="#FFFFFF", font=f_td_bold)
 
         # 3 KPI summary cards
-        card_y1, card_y2 = 98, 204
+        card_y1, card_y2 = top_y + 90, top_y + 186
         avail_w = W - main_x - 28
-        gap = 24
+        gap = 22
         card_w = (avail_w - 2 * gap) // 3
         kpis = [
             ("Active Line Items", str(len(rows))),
@@ -401,48 +423,53 @@ class UIScreensGenerator(DomainGenerator):
             cx1 = main_x + i * (card_w + gap)
             cx2 = cx1 + card_w
             draw.rounded_rectangle([cx1, card_y1, cx2, card_y2], radius=12, fill=theme["card"], outline=theme["border"], width=2)
-            draw.text((cx1 + 20, card_y1 + 16), lbl, fill=theme["muted"], font=f_kpi_lbl)
+            draw.text((cx1 + 20, card_y1 + 14), lbl, fill=theme["muted"], font=f_kpi_lbl)
             if overlap_bug and i == 1:
-                draw.text((cx1 + 20, card_y1 + 50), val, fill=theme["fg"], font=f_kpi_val)
-                draw.text((cx1 + 42, card_y1 + 54), "SYNC_ERR_OVERFLOW", fill="#DC2626", font=f_kpi_val)
+                draw.text((cx1 + 20, card_y1 + 46), val, fill=theme["fg"], font=f_kpi_val)
+                draw.text((cx1 + 42, card_y1 + 50), "SYNC_ERR_OVERFLOW", fill="#DC2626", font=f_kpi_val)
             else:
-                draw.text((cx1 + 20, card_y1 + 50), val, fill=theme["fg"], font=f_kpi_val)
+                draw.text((cx1 + 20, card_y1 + 46), val, fill=theme["fg"], font=f_kpi_val)
 
         # Main table container
-        tx1, ty1, tx2, ty2 = main_x, 228, W - 28, 646
+        tx1, ty1, tx2, ty2 = main_x, card_y2 + 20, W - 28, H - 92
         draw.rounded_rectangle([tx1, ty1, tx2, ty2], radius=12, fill=theme["card"], outline=theme["border"], width=2)
 
         # Table header
-        draw.rectangle([tx1 + 2, ty1 + 2, tx2 - 2, ty1 + 52], fill=theme["row_alt"])
-        draw.line([tx1, ty1 + 52, tx2, ty1 + 52], fill=theme["border"], width=2)
-        col_x = [tx1 + 22, tx1 + 140, tx1 + 470, tx1 + 585, tx1 + 740, tx1 + 900]
+        draw.rectangle([tx1 + 2, ty1 + 2, tx2 - 2, ty1 + 46], fill=theme["row_alt"])
+        draw.line([tx1, ty1 + 46, tx2, ty1 + 46], fill=theme["border"], width=2)
+        col_x = [tx1 + 22, tx1 + 145, tx1 + 490, tx1 + 610, tx1 + 775, tx1 + 945]
         headers = ["Row ID", "Line Item Description", "Qty", "Unit Price", "Subtotal", "Status"]
         for hx, htext in zip(col_x, headers):
-            draw.text((hx, ty1 + 17), htext, fill=theme["muted"], font=f_th)
+            draw.text((hx, ty1 + 15), htext, fill=theme["muted"], font=f_th)
 
         # Table rows
-        row_h = 56
+        row_h = 44 if dense else 54
         for idx, r in enumerate(rows):
-            ry = ty1 + 56 + idx * row_h
+            ry = ty1 + 50 + idx * row_h
             if idx % 2 == 1:
                 draw.rectangle([tx1 + 2, ry, tx2 - 2, ry + row_h], fill=theme["row_alt"])
             draw.line([tx1, ry + row_h, tx2, ry + row_h], fill=theme["border"], width=1)
 
-            draw.text((col_x[0], ry + 18), r["id"], fill=theme["accent"], font=f_td_bold)
-            draw.text((col_x[1], ry + 18), r["item"], fill=theme["fg"], font=f_td)
-            draw.text((col_x[2], ry + 18), str(r["qty"]), fill=theme["fg"], font=f_td)
-            draw.text((col_x[3], ry + 18), f"${r['unit_price']:,}", fill=theme["fg"], font=f_td)
-            draw.text((col_x[4], ry + 18), f"${r['displayed_subtotal']:,}", fill=theme["fg"], font=f_td_bold)
+            ty_txt = ry + (13 if dense else 17)
+            draw.text((col_x[0], ty_txt), r["id"], fill=theme["accent"], font=f_td_bold)
+            draw.text((col_x[1], ty_txt), r["item"], fill=theme["fg"], font=f_td)
+            draw.text((col_x[2], ty_txt), str(r["qty"]), fill=theme["fg"], font=f_td)
+            draw.text((col_x[3], ty_txt), f"${r['unit_price']:,}", fill=theme["fg"], font=f_td)
+            if redacted_row_idx is not None and idx == redacted_row_idx:
+                draw.rounded_rectangle([col_x[4] - 4, ry + 8, col_x[4] + 115, ry + row_h - 8], radius=6, fill="#0F172A")
+                draw.text((col_x[4] + 8, ty_txt), "[REDACTED]", fill="#F87171", font=f_badge)
+            else:
+                draw.text((col_x[4], ty_txt), f"${r['displayed_subtotal']:,}", fill=theme["fg"], font=f_td_bold)
 
-            bx1, by1, bx2, by2 = col_x[5], ry + 14, col_x[5] + 90, ry + 42
-            draw.rounded_rectangle([bx1, by1, bx2, by2], radius=12, fill=r["badge_color"])
-            draw.text((bx1 + 20, by1 + 7), r["status"], fill="#FFFFFF", font=f_badge)
+            bx1, by1, bx2, by2 = col_x[5], ry + (9 if dense else 14), col_x[5] + 88, ry + row_h - (9 if dense else 14)
+            draw.rounded_rectangle([bx1, by1, bx2, by2], radius=10, fill=r["badge_color"])
+            draw.text((bx1 + 18, by1 + 6), r["status"], fill="#FFFFFF", font=f_badge)
 
         # Footer total bar
-        fy1, fy2 = 668, 732
+        fy1, fy2 = H - 74, H - 16
         draw.rounded_rectangle([main_x, fy1, W - 28, fy2], radius=10, fill=theme["card"], outline=theme["accent"], width=2)
-        draw.text((main_x + 22, fy1 + 21), "Audit Summary — All figures in USD", fill=theme["muted"], font=f_sub)
-        draw.text((W - 330, fy1 + 18), f"Grand Total:  ${displayed_total:,}", fill=theme["fg"], font=f_title)
+        draw.text((main_x + 22, fy1 + 20), "Audit Summary — All figures in USD", fill=theme["muted"], font=f_sub)
+        draw.text((W - 340, fy1 + 17), f"Grand Total:  ${displayed_total:,}", fill=theme["fg"], font=f_title)
 
         img.save(image_path, format="PNG")
 

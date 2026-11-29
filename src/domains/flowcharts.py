@@ -78,8 +78,12 @@ class FlowchartsGenerator(DomainGenerator):
         output_dir.mkdir(parents=True, exist_ok=True)
         image_path = output_dir / f"{task_id}.png"
 
-        # Alternate between Conditional Decision-Diamond Flowcharts and Weighted System DAGs
-        use_decision_tree = (task_index % 2 == 1) or (rng.random() < 0.45)
+        # Keep Hard slot 0 always a dense crossing-arrow DAG; mix Decision-Diamonds on other slots
+        use_decision_tree = (
+            (task_index % 2 == 1)
+            if difficulty == "hard"
+            else ((task_index % 2 == 1) or (rng.random() < 0.45))
+        )
         if use_decision_tree:
             return self._generate_decision_flowchart(rng, seed, difficulty, task_id, image_path)
 
@@ -497,10 +501,32 @@ class FlowchartsGenerator(DomainGenerator):
         orientation: str,
         blocked_node: str | None,
     ) -> None:
-        figsize = (12.0, 6.8) if orientation == "LR" else (9.5, 10.5)
-        fig, ax = plt.subplots(figsize=figsize, dpi=130)
+        figsize = (12.4, 7.0) if orientation == "LR" else (9.8, 10.8)
+        fig, ax = plt.subplots(figsize=figsize, dpi=160)
         fig.patch.set_facecolor(theme["bg"])
         ax.set_facecolor(theme["bg"])
+
+        # Cloud Architecture Swimlane zones behind nodes
+        xs_all = [p[0] for p in pos.values()]
+        ys_all = [p[1] for p in pos.values()]
+        min_x, max_x = min(xs_all) - 1.7, max(xs_all) + 1.7
+        min_y, max_y = min(ys_all) - 1.25, max(ys_all) + 1.35
+        swim_colors = ["#EFF6FF", "#F0FDF4", "#FEFCE8"]
+        swim_names = ["INGRESS / EDGE", "CORE COMPUTE", "SETTLEMENT / OUTPUT"]
+        if orientation == "LR":
+            span = (max_x - min_x) / 3.0
+            for i in range(3):
+                sx0 = min_x + i * span
+                band = mpatches.Rectangle((sx0, min_y), span, max_y - min_y, facecolor=swim_colors[i], edgecolor="#CBD5E1", linewidth=0.8, linestyle="--", alpha=0.55, zorder=0)
+                ax.add_patch(band)
+                ax.text(sx0 + span / 2, max_y - 0.18, swim_names[i], ha="center", va="top", fontsize=7.8, fontweight="bold", color="#64748B", zorder=1)
+        else:
+            span = (max_y - min_y) / 3.0
+            for i in range(3):
+                sy0 = max_y - (i + 1) * span
+                band = mpatches.Rectangle((min_x, sy0), max_x - min_x, span, facecolor=swim_colors[i], edgecolor="#CBD5E1", linewidth=0.8, linestyle="--", alpha=0.55, zorder=0)
+                ax.add_patch(band)
+                ax.text(min_x + 0.18, sy0 + span - 0.16, swim_names[i], ha="left", va="top", fontsize=7.8, fontweight="bold", color="#64748B", zorder=1)
 
         box_w = 2.05
         box_h = 0.85

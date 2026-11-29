@@ -409,7 +409,7 @@ class FloorPlansGenerator(DomainGenerator):
         facility: dict[str, Any],
         theme: dict[str, str],
     ) -> None:
-        fig, ax = plt.subplots(figsize=(11.8, 8.0), dpi=130)
+        fig, ax = plt.subplots(figsize=(12.2, 8.3), dpi=160)
         fig.patch.set_facecolor(theme["bg"])
         ax.set_facecolor(theme["bg"])
 
@@ -419,8 +419,15 @@ class FloorPlansGenerator(DomainGenerator):
         for gy in range(total_h + 1):
             ax.plot([0, total_w], [gy, gy], color="#94A3B8", alpha=0.14, linewidth=0.6, zorder=1)
 
-        # Draw proportional irregular rooms
-        for name, (x, y, w, h) in room_rects.items():
+        # Double-line outer structural wall frame
+        outer_frame = mpatches.Rectangle(
+            (-0.18, -0.18), total_w + 0.36, total_h + 0.36,
+            facecolor="none", edgecolor=theme["wall"], linewidth=2.4, zorder=1
+        )
+        ax.add_patch(outer_frame)
+
+        # Draw proportional irregular rooms + subtle architectural furniture silhouettes + room codes
+        for r_idx, (name, (x, y, w, h)) in enumerate(room_rects.items()):
             is_red = name in red_zones
             is_endpoint = highlight_pair is not None and name in highlight_pair
             fc = theme["red"] if is_red else ("#FEF9C3" if is_endpoint else theme["room"])
@@ -435,6 +442,29 @@ class FloorPlansGenerator(DomainGenerator):
                 zorder=2,
             )
             ax.add_patch(rect)
+
+            # Subtle interior architectural silhouette (conference table, server racks, pallets, or desks)
+            if not is_red and w >= 3 and h >= 3:
+                low_n = name.lower()
+                if any(k in low_n for k in ("conf", "exec", "lounge")):
+                    tbl = mpatches.FancyBboxPatch((x + 0.35, y + 0.35), min(1.4, w * 0.28), min(0.7, h * 0.22), boxstyle="round,pad=0.05", facecolor="#CBD5E1", edgecolor="#94A3B8", alpha=0.45, zorder=3)
+                    ax.add_patch(tbl)
+                elif any(k in low_n for k in ("server", "lab", "imaging", "qc")):
+                    for k_i in range(3):
+                        rack = mpatches.Rectangle((x + 0.28 + k_i * 0.38, y + 0.28), 0.26, 0.52, facecolor="#94A3B8", edgecolor="#64748B", alpha=0.4, zorder=3)
+                        ax.add_patch(rack)
+                elif any(k in low_n for k in ("dock", "pallet", "storage", "supply", "cold")):
+                    for k_i in range(2):
+                        pal = mpatches.Rectangle((x + 0.28 + k_i * 0.55, y + 0.28), 0.44, 0.44, facecolor="#CBD5E1", edgecolor="#64748B", alpha=0.45, hatch="xx", zorder=3)
+                        ax.add_patch(pal)
+
+            # Room code badge in top-left corner
+            ax.text(
+                x + 0.22, y + h - 0.24, f"RM-{101 + r_idx}",
+                ha="left", va="top", fontsize=6.8, fontweight="bold", color="#64748B",
+                bbox={"boxstyle": "round,pad=0.1", "facecolor": "#FFFFFF", "edgecolor": "none", "alpha": 0.75},
+                zorder=5,
+            )
 
             sub = "RESTRICTED" if is_red else f"{w}m × {h}m"
             pill_bg = {"boxstyle": "round,pad=0.22", "facecolor": "#FFFFFF", "edgecolor": theme["red_edge"], "alpha": 0.94} if is_red else None
@@ -463,6 +493,20 @@ class FloorPlansGenerator(DomainGenerator):
                 bbox={"boxstyle": "round,pad=0.14", "facecolor": "#FFFFFF", "edgecolor": "none", "alpha": 0.9} if is_red else None,
                 zorder=6,
             )
+
+        # Exterior MAIN ENTRY marker on bottom-left perimeter
+        ax.annotate(
+            "MAIN ENTRY",
+            xy=(1.5, -0.05),
+            xytext=(1.5, -0.78),
+            ha="center",
+            va="top",
+            fontsize=8.2,
+            fontweight="bold",
+            color="#16A34A",
+            arrowprops={"arrowstyle": "-|>", "color": "#16A34A", "lw": 2.0},
+            zorder=6,
+        )
 
         # Draw green doorway openings + architectural door-swing arcs on exact shared walls
         for pair in sorted(doors):

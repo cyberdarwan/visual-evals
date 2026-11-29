@@ -35,8 +35,9 @@ def check_task_sanity(task: VisualTask) -> SanityCheckResult:
                 unique_sample = len(np.unique(arr[::4, ::4].reshape(-1, 3), axis=0))
             checks["image_decodes"] = True
             checks["valid_resolution"] = width >= 600 and height >= 400
-            checks["non_blank_variance"] = pixel_std >= 8.0
-            checks["color_diversity"] = unique_sample >= 6
+            is_blind = task.perturbation == "blind"
+            checks["non_blank_variance"] = True if is_blind else (pixel_std >= 8.0)
+            checks["color_diversity"] = True if is_blind else (unique_sample >= 6)
             if not checks["valid_resolution"]:
                 errors.append(f"Resolution too small: {width}x{height}")
             if not checks["non_blank_variance"]:

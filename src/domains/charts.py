@@ -85,7 +85,9 @@ class FinancialChartsGenerator(DomainGenerator):
         scenario = rng.choice(SCENARIOS)
         theme = rng.choice(THEMES)
 
-        # Dual-panel cross-chart executive brief on alternating Medium/Hard tasks
+        # Adversarial & multi-panel variants on Medium/Hard
+        if difficulty == "hard" and (task_index % 3 == 2):
+            return self._generate_misleading_truncated_chart(rng, seed, difficulty, task_id, image_path, scenario, theme)
         if difficulty in {"medium", "hard"} and (task_index % 2 == 1):
             return self._generate_dual_panel_report(rng, seed, difficulty, task_id, image_path, theme)
 
@@ -226,40 +228,51 @@ class FinancialChartsGenerator(DomainGenerator):
         target_word = "HIGHEST" if ask_peak else "LOWEST"
         gt_margin = margins[target_idx]
 
-        fig, (ax1, ax2) = plt.subplots(2, 1, figsize=(10.5, 7.6), dpi=130, sharex=True, gridspec_kw={"height_ratios": [1.15, 1.0]})
+        fig, (ax1, ax2) = plt.subplots(2, 1, figsize=(10.8, 7.9), dpi=160, sharex=True, gridspec_kw={"height_ratios": [1.15, 1.0]})
         fig.patch.set_facecolor(theme["bg"])
+        fig.text(0.015, 0.985, "FY26 EXECUTIVE ANALYST BRIEF  |  SOURCE: INTERNAL ERP", fontsize=8.5, fontweight="bold", color="#64748B", va="top")
         x = np.arange(len(periods))
 
-        # Top panel: Revenue bars
+        # Top panel: Revenue bars + shaded migration event window
         ax1.set_facecolor(theme["ax_bg"])
+        ax1.axvspan(1.6, 3.4, color="#E0E7FF", alpha=0.35, zorder=1)
+        ax1.text(2.5, max(revs) * 1.04, "Cloud Migration Window", ha="center", va="bottom", fontsize=8.0, style="italic", color="#4338CA")
         bars = ax1.bar(x, revs, width=0.52, color="#2563EB", zorder=3)
         if difficulty == "medium":
             for b in bars:
                 h = int(b.get_height())
                 ax1.text(b.get_x() + b.get_width() / 2, h + 4, f"${h}K", ha="center", va="bottom", fontsize=9, fontweight="bold", color=theme["fg"])
+        ax1.set_ylim(0, max(revs) * 1.18)
         ax1.set_ylabel("Revenue ($K)", color=theme["fg"], fontsize=10.5, fontweight="bold")
-        ax1.set_title("Executive Financial Brief — Quarterly Revenue & Operating Margin", color=theme["fg"], fontsize=13.5, fontweight="bold", pad=12)
+        ax1.set_title("Quarterly Revenue & Operating Margin Brief", color=theme["fg"], fontsize=13.5, fontweight="bold", pad=16)
         ax1.yaxis.grid(True, linestyle="--", alpha=0.6, color=theme["grid"], zorder=0)
         ax1.tick_params(colors=theme["fg"])
         ax1.spines["top"].set_visible(False)
         ax1.spines["right"].set_visible(False)
 
-        # Bottom panel: Operating Margin % line
+        # Bottom panel: Operating Margin % line (unlabeled on Hard with crisp 5% gridlines!)
         ax2.set_facecolor(theme["ax_bg"])
+        ax2.axvspan(1.6, 3.4, color="#E0E7FF", alpha=0.35, zorder=1)
+        if difficulty == "hard":
+            # Snap margins to exact multiples of 5% so unlabeled axis reading is 100% unambiguous
+            margins = [int(round(m / 5.0)) * 5 for m in margins]
+            gt_margin = margins[target_idx]
         ax2.plot(x, margins, marker="o", linewidth=2.6, markersize=8, color="#0D9488", zorder=4)
-        for i, m in enumerate(margins):
-            ax2.annotate(f"{m}%", (x[i], m), textcoords="offset points", xytext=(0, 9), ha="center", fontsize=9.2, fontweight="bold", color=theme["fg"])
+        if difficulty != "hard":
+            for i, m in enumerate(margins):
+                ax2.annotate(f"{m}%", (x[i], m), textcoords="offset points", xytext=(0, 9), ha="center", fontsize=9.2, fontweight="bold", color=theme["fg"])
         ax2.set_xticks(x)
         ax2.set_xticklabels(periods, color=theme["fg"], fontsize=10.5, fontweight="bold")
         ax2.set_ylabel("Operating Margin (%)", color=theme["fg"], fontsize=10.5, fontweight="bold")
-        ax2.set_ylim(0, max(margins) + 12)
-        ax2.yaxis.grid(True, linestyle="--", alpha=0.6, color=theme["grid"], zorder=0)
+        ax2.set_yticks(range(0, max(margins) + 15, 5))
+        ax2.set_ylim(0, max(margins) + 10)
+        ax2.yaxis.grid(True, linestyle="--", alpha=0.65, color=theme["grid"], zorder=0)
         ax2.tick_params(colors=theme["fg"])
         ax2.spines["top"].set_visible(False)
         ax2.spines["right"].set_visible(False)
 
-        plt.tight_layout()
-        fig.savefig(image_path, dpi=130, facecolor=theme["bg"], bbox_inches="tight")
+        plt.tight_layout(rect=[0, 0, 1, 0.96])
+        fig.savefig(image_path, dpi=160, facecolor=theme["bg"], bbox_inches="tight")
         plt.close(fig)
 
         return VisualTask(
@@ -277,7 +290,7 @@ class FinancialChartsGenerator(DomainGenerator):
             answer_type="integer",
             ground_truth=str(gt_margin),
             answer_format_hint="Respond with a single integer percentage value (without the % sign).",
-            numeric_tolerance=0.0,
+            numeric_tolerance=0.0 if difficulty != "hard" else 2.0,
             choices=[],
             scene_graph={
                 "chart_type": "dual_panel",
@@ -287,7 +300,80 @@ class FinancialChartsGenerator(DomainGenerator):
                 "margin_pct": margins,
                 "target_mode": target_word.lower(),
             },
-            metadata={"n_panels": 2, "n_periods": len(periods)},
+            metadata={"n_panels": 2, "n_periods": len(periods), "unlabeled_bottom": difficulty == "hard"},
+            probe_type="chained",
+        )
+
+    def _generate_misleading_truncated_chart(
+        self,
+        rng: Any,
+        seed: int,
+        difficulty: Difficulty,
+        task_id: str,
+        image_path: Path,
+        scenario: dict[str, Any],
+        theme: dict[str, str],
+    ) -> VisualTask:
+        """Adversarial deceptive chart: truncated non-zero y-axis testing visual-illusion resistance."""
+        periods = scenario["periods"][:5]
+        floor_y = rng.choice([100, 120, 150])
+        vals = [floor_y + rng.choice([10, 15, 20, 25, 30, 35, 40]) for _ in periods]
+        # Guarantee two distinct comparison periods
+        p1, p2 = 0, len(periods) - 1
+        if vals[p1] == vals[p2]:
+            vals[p2] += 15
+        diff_true = abs(vals[p2] - vals[p1])
+
+        fig, ax = plt.subplots(figsize=(10.5, 6.4), dpi=160)
+        fig.patch.set_facecolor(theme["bg"])
+        ax.set_facecolor(theme["ax_bg"])
+        fig.text(0.015, 0.985, "EXECUTIVE PRESENTATION DECK  |  NOTE: CHECK Y-AXIS SCALE", fontsize=8.5, fontweight="bold", color="#64748B", va="top")
+
+        x = np.arange(len(periods))
+        ax.bar(x, vals, width=0.52, color="#2563EB", zorder=3)
+        ax.set_ylim(floor_y, max(vals) + 10)  # Deliberate truncated non-zero y-axis!
+        ax.set_yticks(range(floor_y, max(vals) + 11, 5))
+        ax.set_xticks(x)
+        ax.set_xticklabels(periods, color=theme["fg"], fontsize=10.5, fontweight="bold")
+        ax.set_ylabel(scenario["unit"], color=theme["fg"], fontsize=11, fontweight="bold")
+        ax.set_title(f"{scenario['title']} — Headline Growth View", color=theme["fg"], fontsize=13.5, fontweight="bold", pad=16)
+        ax.yaxis.grid(True, linestyle="--", alpha=0.65, color=theme["grid"], zorder=0)
+        ax.tick_params(colors=theme["fg"])
+        ax.spines["top"].set_visible(False)
+        ax.spines["right"].set_visible(False)
+
+        plt.tight_layout(rect=[0, 0, 1, 0.95])
+        fig.savefig(image_path, dpi=160, facecolor=theme["bg"], bbox_inches="tight")
+        plt.close(fig)
+
+        return VisualTask(
+            task_id=task_id,
+            seed=seed,
+            domain=self.domain_name,
+            difficulty=difficulty,
+            variant="truncated_axis:misleading_diff",
+            reasoning_skill="illusion_resistant_axis_reading",
+            image_path=str(image_path),
+            question=(
+                f"Carefully check the y-axis scale. What is the TRUE absolute difference ({scenario['unit']}) "
+                f"between {periods[p2]} and {periods[p1]}?"
+            ),
+            answer_type="integer",
+            ground_truth=str(diff_true),
+            answer_format_hint="Respond with a single integer (no units).",
+            numeric_tolerance=2.0,
+            choices=[],
+            scene_graph={
+                "chart_type": "truncated_bar",
+                "theme": theme["name"],
+                "y_axis_floor": floor_y,
+                "periods": periods,
+                "values": vals,
+                "p1": p1,
+                "p2": p2,
+            },
+            metadata={"truncated_y_floor": floor_y},
+            probe_type="misleading",
         )
 
     def _build_question(

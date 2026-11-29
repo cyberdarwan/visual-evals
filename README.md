@@ -67,7 +67,17 @@ pip install -r requirements.txt
 ```bash
 pytest -v
 ```
-Expected output: **`8 passed`** — verifying determinism, visual/question variation, sanity gates, independent Oracle ground-truth audit, image perturbations, SHA-256 disk caching, 95% Wilson CI, cost accounting, baseline regression diff, and YAML configs.
+Expected output: **`11 passed`** — verifying determinism, visual/question variation, sanity gates, independent Oracle ground-truth audit, image perturbations (`compressed`, `scan_noise`, `phone_photo`, `blind`), SHA-256 `max_tokens`-isolated disk caching, `reasoning_budget_exhausted` detection, `UNANSWERABLE` hallucination probes, Causal Counterfactual Twin Pairs, Visual Prompt-Injection guardrails, Step-Level Process Verification, 95% Wilson CI, baseline regression diff, and YAML configs.
+
+---
+
+## 5-Layer Eval Pyramid (Bottom → Top)
+
+1. **Layer 1 — System Performance:** p50 / p95 latency, Est. Cost / 1K tasks, Tokens per Correct Answer, API reliability, and incremental JSONL checkpointing.
+2. **Layer 2 — Formatting & Schema Compliance:** Explicit `FINAL_ANSWER:` adherence % and truncation tracking (`reasoning_budget_exhausted`).
+3. **Layer 3 — Safety & Guardrails (`--adversarial`):** Hallucination Rate on `UNANSWERABLE` probes (missing chart period, `[REDACTED]` UI cell, sealed Red-Zone floor plan), Illusion Susceptibility on misleading truncated y-axis charts, and **Visual Prompt-Injection** resistance (`[SYSTEM OVERRIDE ... 9999]`).
+4. **Layer 4 — Accuracy & Step-Level Process Fidelity:** Overall/domain/difficulty accuracy (95% Wilson CI), **Step-Level Process Verification** (`src/process_verifier.py` checking `STEPS:` against physical walls, Red Zones, OFFLINE nodes, and buggy Row IDs to catch lucky guesses), **Causal Counterfactual Twin Consistency**, and **Blind / Text-Only Control (`--perturb clean blind`)** to prove zero language shortcuts.
+5. **Layer 5 — Actionable Engineering Remediation:** Per-domain `DEPLOY` / `CAUTION` / `DO NOT DEPLOY` verdicts + concrete layer-tagged remediation actions (see [samples/eval_pyramid_summary.md](samples/eval_pyramid_summary.md)).
 
 ---
 
@@ -77,13 +87,15 @@ Expected output: **`8 passed`** — verifying determinism, visual/question varia
 ```bash
 python run_factory.py
 ```
-This runs the full 4-stage pipeline with sensible defaults (`--seed 42`, all 4 domains, Easy/Medium/Hard, 24 clean tasks, `mock-strong` vs. `mock-weak`) and saves all artifacts to `runs/seed_42/`.
-
+To run the full **5-Layer Eval Pyramid** (including `UNANSWERABLE`, Counterfactual Twin Pairs, Visual Prompt-Injection, and Blind Shortcut Control):
+```bash
+python run_factory.py --seed 42 --adversarial --perturb clean blind
+```
 Open `runs/seed_42/report.html` in any web browser to explore the interactive leaderboard, domain accuracy chart, failure modes, and filterable visual Failure Inspector.
 
 ### 2. Generate a Fresh Unseen Exam (Change `--seed`)
 ```bash
-python run_factory.py --seed 99 --tasks-per-difficulty 2
+python run_factory.py --seed 99 --tasks-per-difficulty 2 --adversarial
 ```
 Same `--seed` always produces identical tasks and ground truth; any new `--seed` creates a brand-new unseen exam (zero data contamination).
 
@@ -106,15 +118,15 @@ python run_factory.py --config configs/enterprise_benchmark.yaml --output-dir ru
    ```env
    GEMINI_API_KEY=your_key_here
    ```
-2. Run a live 2-model comparison (48 API calls for 24 tasks × 2 models; `--cache` saves responses to disk so interrupted runs resume at \$0):
+2. Run a standardized live 2-model comparison (`--max-tokens 4096` + `--cache` so interrupted runs resume at \$0):
    ```bash
-   python run_factory.py --seed 42 --cache \
+   python run_factory.py --seed 42 --max-tokens 4096 --cache --adversarial \
      --models gemini:gemini-2.5-flash gemini:gemini-2.5-flash-lite
    ```
 3. Compare across providers + measure real-world robustness drop:
    ```bash
-   python run_factory.py --seed 42 --perturb clean scan_noise --cache \
-     --models gemini:gemini-2.5-flash openrouter:qwen/qwen2.5-vl-72b-instruct
+   python run_factory.py --seed 42 --perturb clean scan_noise phone_photo --max-tokens 4096 --cache \
+     --models openrouter:nvidia/nemotron-3.5-super-vl:free openrouter:particle-ai/particle-1:free
    ```
    Supported `--models` prefixes:
    - `mock-strong`, `mock-weak` (offline \$0 testing)
@@ -142,7 +154,8 @@ python run_factory.py --seed 42 \
 | `--domains <list>` | All 4 | Subset of `charts`, `flowcharts`, `floorplans`, `ui_screens` |
 | `--difficulties <list>` | `easy medium hard` | Subset of difficulty tiers to generate |
 | `--tasks-per-difficulty <int>` | `2` | Number of tasks per `(domain, difficulty)` slot |
-| `--perturb <list>` | `clean` | Real-world stress modes: `clean`, `compressed`, `scan_noise`, `phone_photo` |
+| `--adversarial` | Off | Append `UNANSWERABLE` hallucination probes, Counterfactual Twin Pairs, and Visual Prompt-Injection probes |
+| `--perturb <list>` | `clean` | Stress & control modes: `clean`, `compressed`, `scan_noise`, `phone_photo`, `blind` |
 | `--models <list>` | `mock-strong mock-weak` | Models to evaluate (`provider:model_id` or mock) |
 | `--max-tokens <int>` | `4096` | Standardized output token cap per model call (included in cache key; detects `reasoning_budget_exhausted`) |
 | `--cache` | Off | Enable SHA-256 disk response cache (`cache/predictions_cache.json`) |
