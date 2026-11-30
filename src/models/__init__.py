@@ -28,8 +28,8 @@ def load_model_adapter(spec: str, delay_seconds: float = 2.0, max_tokens: int = 
     provider = provider.lower().strip()
     if provider == "gemini":
         return GeminiVLMAdapter(model_id=model_id, delay_seconds=delay_seconds, max_tokens=max_tokens)
-    if provider in {"openai", "openrouter", "groq"}:
+    if provider in {"openai", "openrouter", "groq", "ollama"}:
         return OpenAICompatVLMAdapter(
             provider=provider, model_id=model_id, delay_seconds=delay_seconds, max_tokens=max_tokens
         )
-    raise ValueError(f"Unknown model provider '{provider}'. Supported: mock, gemini, openai, openrouter, groq.")
+    raise ValueError(f"Unknown model provider '{provider}'. Supported: mock, gemini, openai, openrouter, groq, ollama.")

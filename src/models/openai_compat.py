@@ -14,11 +14,12 @@ PROVIDER_CONFIG = {
     "openai": ("OPENAI_API_KEY", None),
     "openrouter": ("OPENROUTER_API_KEY", "https://openrouter.ai/api/v1"),
     "groq": ("GROQ_API_KEY", "https://api.groq.com/openai/v1"),
+    "ollama": ("OLLAMA_API_KEY", "http://localhost:11434/v1"),
 }
 
 
 class OpenAICompatVLMAdapter(VLMAdapter):
-    """Evaluates vision models over any OpenAI-compatible chat completions API."""
+    """Evaluates vision models over any OpenAI-compatible chat completions API (including local Ollama)."""
 
     def __init__(
         self,
@@ -32,11 +33,13 @@ class OpenAICompatVLMAdapter(VLMAdapter):
         if provider not in PROVIDER_CONFIG:
             raise ValueError(f"Unsupported provider '{provider}'. Choose from: {', '.join(PROVIDER_CONFIG)}")
         env_var, base_url = PROVIDER_CONFIG[provider]
+        if provider == "ollama":
+            base_url = os.getenv("OLLAMA_BASE_URL", base_url)
         self.provider = provider
         self.model_id = model_id
         self.model_name = f"{provider}:{model_id}"
-        self.api_key = api_key or os.getenv(env_var, "")
-        self.delay_seconds = delay_seconds
+        self.api_key = api_key or os.getenv(env_var, "") or ("ollama" if provider == "ollama" else "")
+        self.delay_seconds = 0.0 if provider == "ollama" else delay_seconds
         self.max_retries = max_retries
         self.max_tokens = max_tokens
         if not self.api_key:
