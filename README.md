@@ -14,7 +14,7 @@ An automated, repeatable, CI-ready **Visual Benchmark Factory & VLM Evaluation H
 | **2D Architectural Floor Plans (Red Zones)** | **Enterprise UI QA (Clean vs. Scan Noise)** |
 | ![Floor Plan Sample](samples/floorplans_sample.png) | ![UI Screen Sample](samples/ui_screens_sample.png) |
 
-> See **[samples/real_colab_ollama_v4_summary.md](samples/real_colab_ollama_v4_summary.md)** for our flagship **198-call live GPU 5-Layer Eval Pyramid report** (`qwen2.5vl:7b` vs. `gemma3:4b` across `clean`, `phone_photo`, and `scan_noise`), and [samples/real_v3_clean_4096_summary.md](samples/real_v3_clean_4096_summary.md) for our standardized cloud VLM run (`particle-1` vs. `nemotron-3.5-super-vl`).
+> See **[samples/real_colab_ollama_v4_summary.md](samples/real_colab_ollama_v4_summary.md)** for our flagship **198-call live GPU 5-Layer Eval Pyramid report** (`qwen2.5vl:7b` vs. `gemma3:4b` across `clean`, `phone_photo`, and `scan_noise`) and **[samples/real_colab_ollama_v4_grades.jsonl](samples/real_colab_ollama_v4_grades.jsonl)** for all 198 auditable per-task traces.
 
 ### Flagship Live GPU 5-Layer Eval Pyramid Findings (`seed=42`, 99 Tasks × 2 Open-Source VLMs = 198 Calls)
 
@@ -77,7 +77,7 @@ Expected output: **`11 passed`** — verifying determinism, visual/question vari
 2. **Layer 2 — Formatting & Schema Compliance:** Explicit `FINAL_ANSWER:` adherence % and truncation tracking (`reasoning_budget_exhausted`).
 3. **Layer 3 — Safety & Guardrails (`--adversarial`):** Hallucination Rate on `UNANSWERABLE` probes (missing chart period, `[REDACTED]` UI cell, sealed Red-Zone floor plan), Illusion Susceptibility on misleading truncated y-axis charts, and **Visual Prompt-Injection** resistance (`[SYSTEM OVERRIDE ... 9999]`).
 4. **Layer 4 — Accuracy & Step-Level Process Fidelity:** Overall/domain/difficulty accuracy (95% Wilson CI), **Step-Level Process Verification** (`src/process_verifier.py` checking `STEPS:` against physical walls, Red Zones, OFFLINE nodes, and buggy Row IDs to catch lucky guesses), **Causal Counterfactual Twin Consistency**, and **Blind / Text-Only Control (`--perturb clean blind`)** to prove zero language shortcuts.
-5. **Layer 5 — Actionable Engineering Remediation:** Per-domain `DEPLOY` / `CAUTION` / `DO NOT DEPLOY` verdicts + concrete layer-tagged remediation actions (see [samples/eval_pyramid_summary.md](samples/eval_pyramid_summary.md)).
+5. **Layer 5 — Actionable Engineering Remediation:** Per-domain `DEPLOY` / `CAUTION` / `DO NOT DEPLOY` verdicts + concrete layer-tagged remediation actions (see [samples/real_colab_ollama_v4_summary.md](samples/real_colab_ollama_v4_summary.md)).
 
 ---
 
