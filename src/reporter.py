@@ -158,7 +158,7 @@ def _build_markdown_report(
     # Perturbation robustness table if >1 perturbation present
     perturbs = sorted({g.perturbation for g in grades})
     if len(perturbs) > 1:
-        lines += ["", "## 3. Real-World Robustness Stress Test (Clean vs. Perturbed)", ""]
+        lines += ["", "## 5. Real-World Robustness Stress Test (Clean vs. Perturbed)", ""]
         header = "| Model | " + " | ".join(perturbs) + " | Max Drop |"
         sep = "| :--- | " + " | ".join(["---:"] * len(perturbs)) + " | ---: |"
         lines += [header, sep]

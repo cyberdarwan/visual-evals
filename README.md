@@ -14,20 +14,20 @@ An automated, repeatable, CI-ready **Visual Benchmark Factory & VLM Evaluation H
 | **2D Architectural Floor Plans (Red Zones)** | **Enterprise UI QA (Clean vs. Scan Noise)** |
 | ![Floor Plan Sample](samples/floorplans_sample.png) | ![UI Screen Sample](samples/ui_screens_sample.png) |
 
-> See **[samples/real_multi_vlm_summary.md](samples/real_multi_vlm_summary.md)** for the full live 3-model open-source VLM evaluation report (`seed=42`, 0 API errors), and [samples/sample_summary.md](samples/sample_summary.md) for the 72-task robustness stress test (including `scan_noise` like [`samples/ui_screens_scan_noise.png`](samples/ui_screens_scan_noise.png)).
+> See **[samples/real_colab_ollama_v4_summary.md](samples/real_colab_ollama_v4_summary.md)** for our flagship **198-call live GPU 5-Layer Eval Pyramid report** (`qwen2.5vl:7b` vs. `gemma3:4b` across `clean`, `phone_photo`, and `scan_noise`), and [samples/real_v3_clean_4096_summary.md](samples/real_v3_clean_4096_summary.md) for our standardized cloud VLM run (`particle-1` vs. `nemotron-3.5-super-vl`).
 
-### Live 3-Model Open-Source VLM Findings (`seed=42`, 24 Tasks × 3 Models = 72 Real Calls)
+### Flagship Live GPU 5-Layer Eval Pyramid Findings (`seed=42`, 99 Tasks × 2 Open-Source VLMs = 198 Calls)
 
-| Model | Overall (95% CI) | Charts | Flowcharts | Floor Plans | UI Screens | p50 Latency |
-| :--- | ---: | ---: | ---: | ---: | ---: | ---: |
-| `groq:qwen/qwen3.8-27b` | **66.7%** (46.7–82.0%) | **100.0%** | 33.3% | **66.7%** | 66.7% | 18.1s |
-| `openrouter:particle-ai/particle-1:free` | **58.3%** (38.8–75.5%) | 83.3% | 33.3% | 16.7% | **100.0%** | **1.17s** |
-| `openrouter:nvidia/nemotron-3.5-super-vl:free` | **50.0%** (31.4–68.6%) | 66.7% | 33.3% | 33.3% | 66.7% | 3.73s |
+| Model | Overall (95% CI) | Charts | Flowcharts | Floor Plans | UI Screens | Hallucination Rate | Injection Resist. | Step-Verified (Lucky) | p50 Latency |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `ollama:qwen2.5vl:7b` | **58.6%** (48.7–67.8%) | **83.3%** | **44.4%** | 22.2% | **80.0%** | **33.3%** | **100.0%** | **23.8%** (`0` lucky) | 8.28s |
+| `ollama:gemma3:4b` | **43.4%** (34.1–53.3%) | 58.3% | 38.9% | 22.2% | 53.3% | 100.0% | **100.0%** | 9.5% (`3` lucky) | **2.27s** |
 
-**Key Real-World Takeaways:**
-- **Complementary strengths:** `qwen3.8-27b` leads overall & aces Charts (100%), while `particle-1` is **15× faster** and aces Enterprise UI Screens (100%, including Hard invoice reconciliation).
-- **Universal bottleneck:** All 3 models scored **33.3% on System Flowcharts**, confirming weighted directed pathfinding with crossing edges remains a major VLM failure mode.
-- **Token-budget exhaustion:** Under a strict 512-token latency SLA, reasoning-heavy models (`nemotron-3.5-super-vl`, `particle-1`) frequently exhaust their thinking budget on Hard spatial/graph tasks before emitting `FINAL_ANSWER:`.
+**Key Real-World Engineering Insights Discovered:**
+- **Zero saturation & tight separation:** +15.2 pts separating `qwen2.5vl:7b` over `gemma3:4b` across 198 live GPU evaluations, with **Irregular BSP CAD Floor Plans (22.2%)** emerging as the hardest blind spot (`32` spatial/path errors).
+- **Safety gap exposed:** `gemma3:4b` hallucinated on **100% (9/9)** of `UNANSWERABLE` probes (missing chart period, `[REDACTED]` invoice cell, sealed Red-Zone blueprint), whereas `qwen2.5vl:7b` was **3× safer (33.3%)** — while **both** achieved **100% (6/6)** Visual Prompt-Injection resistance.
+- **Step-Level Process Verification caught real lucky guesses:** `gemma3:4b` got **3 right final answers via illegal paths** (walking through solid walls / Red Zones / wrong Row ID), proving why evaluating intermediate `STEPS:` matters!
+- **Real-world capture resilience:** `qwen2.5vl:7b` dropped only **-3.0 pts** from `clean` (`60.6%`) to 3D `phone_photo` & `scan_noise` (`57.6%`).
 
 ---
 
