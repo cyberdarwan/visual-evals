@@ -14,7 +14,9 @@ An automated, repeatable, CI-ready **Visual Benchmark Factory & VLM Evaluation H
 | **2D Architectural Floor Plans (Red Zones)** | **Enterprise UI QA (Clean vs. Scan Noise)** |
 | ![Floor Plan Sample](samples/floorplans_sample.png) | ![UI Screen Sample](samples/ui_screens_sample.png) |
 
-> See **[samples/real_colab_ollama_v4_summary.md](samples/real_colab_ollama_v4_summary.md)** for our flagship **198-call live GPU 5-Layer Eval Pyramid report** (`qwen2.5vl:7b` vs. `gemma3:4b` across `clean`, `phone_photo`, and `scan_noise`) and **[samples/real_colab_ollama_v4_grades.jsonl](samples/real_colab_ollama_v4_grades.jsonl)** for all 198 auditable per-task traces.
+> **Live Interactive Dashboard:** **[Open the 99-Task / 198-Call GPU Visual Failure Inspector →](https://cyberdarwan.github.io/visual-evals/samples/real_colab_ollama_v4_report.html)**
+>
+> Also see **[samples/real_colab_ollama_v4_summary.md](samples/real_colab_ollama_v4_summary.md)** for the executive 5-Layer Eval Pyramid report (`qwen2.5vl:7b` vs. `gemma3:4b` across `clean`, `phone_photo`, and `scan_noise`) and **[samples/real_colab_ollama_v4_grades.jsonl](samples/real_colab_ollama_v4_grades.jsonl)** for all 198 auditable per-task traces.
 
 ### Flagship Live GPU 5-Layer Eval Pyramid Findings (`seed=42`, 99 Tasks × 2 Open-Source VLMs = 198 Calls)
 

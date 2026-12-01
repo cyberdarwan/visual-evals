@@ -4,10 +4,13 @@ from __future__ import annotations
 
 import base64
 import html
+import io
 import json
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Sequence
+
+from PIL import Image
 
 from src.schema import GradeResult, ModelPrediction, SanityCheckResult, VisualTask
 
@@ -241,6 +244,23 @@ def _build_domain_bar_svg(analysis: dict[str, Any]) -> str:
     return "\n".join(parts)
 
 
+def _encode_report_image(path: Path, max_width: int = 760, quality: int = 72) -> tuple[str, str]:
+    """Encode a task image as a compact JPEG thumbnail (max 760px wide) so 100-task HTML reports stay <10 MB."""
+    if not path.exists():
+        return "image/png", ""
+    try:
+        with Image.open(path) as im:
+            rgb = im.convert("RGB")
+            if rgb.width > max_width:
+                new_h = max(1, int(round(rgb.height * (max_width / rgb.width))))
+                rgb = rgb.resize((max_width, new_h), Image.Resampling.LANCZOS)
+            buf = io.BytesIO()
+            rgb.save(buf, format="JPEG", quality=quality, optimize=True)
+            return "image/jpeg", base64.b64encode(buf.getvalue()).decode("ascii")
+    except Exception:
+        return "image/png", base64.b64encode(path.read_bytes()).decode("ascii")
+
+
 def _build_html_report(
     seed: int,
     tasks: Sequence[VisualTask],
@@ -299,10 +319,7 @@ def _build_html_report(
 
     cards = []
     for t in tasks:
-        img_b64 = ""
-        p = Path(t.image_path)
-        if p.exists():
-            img_b64 = base64.b64encode(p.read_bytes()).decode("ascii")
+        img_mime, img_b64 = _encode_report_image(Path(t.image_path))
         t_grades = grades_by_task.get(t.task_id, [])
         any_fail = any(not g.is_correct for g in t_grades)
         grade_rows = []
@@ -328,7 +345,7 @@ def _build_html_report(
                 <span class="tag tag-muted">{html.escape(t.variant)}</span>
               </div>
               <div class="img-wrap">
-                <img src="data:image/png;base64,{img_b64}" alt="{html.escape(t.task_id)}" loading="lazy" />
+                <img src="data:{img_mime};base64,{img_b64}" alt="{html.escape(t.task_id)}" loading="lazy" />
               </div>
               <div class="card-body">
                 <div class="task-id">{html.escape(t.task_id)} · <em>{html.escape(t.reasoning_skill)}</em></div>
