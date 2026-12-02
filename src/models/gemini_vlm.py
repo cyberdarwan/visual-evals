@@ -84,7 +84,13 @@ class GeminiVLMAdapter(VLMAdapter):
                 )
             except Exception as exc:
                 last_error = str(exc)
-                backoff = min(20.0, (2 ** attempt) * 3.0)
+                low = last_error.lower()
+                if "401" in low or "403" in low or "api_key_invalid" in low or "permission_denied" in low:
+                    break
+                if "429" in low or "resource_exhausted" in low or "rate" in low:
+                    backoff = 35.0 * (attempt + 1)
+                else:
+                    backoff = min(20.0, (2 ** attempt) * 3.0)
                 if attempt < self.max_retries - 1:
                     time.sleep(backoff)
 

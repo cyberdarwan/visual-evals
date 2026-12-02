@@ -14,22 +14,24 @@ An automated, repeatable, CI-ready **Visual Benchmark Factory & VLM Evaluation H
 | **2D Architectural Floor Plans (Red Zones)** | **Enterprise UI QA (Clean vs. Scan Noise)** |
 | ![Floor Plan Sample](samples/floorplans_sample.png) | ![UI Screen Sample](samples/ui_screens_sample.png) |
 
-> **Live Interactive Dashboard:** **[Open the 99-Task / 198-Call GPU Visual Failure Inspector →](https://cyberdarwan.github.io/visual-evals/samples/real_colab_ollama_v4_report.html)**
+> **Live Interactive Dashboard:** **[Open the 99-Task / 396-Call 4-Model Visual Failure Inspector →](https://cyberdarwan.github.io/visual-evals/samples/flagship_4model_396_report.html)**
 >
-> Also see **[samples/real_colab_ollama_v4_summary.md](samples/real_colab_ollama_v4_summary.md)** for the executive 5-Layer Eval Pyramid report (`qwen2.5vl:7b` vs. `gemma3:4b` across `clean`, `phone_photo`, and `scan_noise`) and **[samples/real_colab_ollama_v4_grades.jsonl](samples/real_colab_ollama_v4_grades.jsonl)** for all 198 auditable per-task traces.
+> Also see **[samples/flagship_4model_396_summary.md](samples/flagship_4model_396_summary.md)** for the full 5-Layer Eval Pyramid executive report (2 Frontier Google Gemini API models + 2 Open-Source Local GPU models across `clean`, `phone_photo`, and `scan_noise`) and **[samples/flagship_4model_396_grades.jsonl](samples/flagship_4model_396_grades.jsonl)** for all 396 auditable per-task traces (`0` API errors).
 
-### Flagship Live GPU 5-Layer Eval Pyramid Findings (`seed=42`, 99 Tasks × 2 Open-Source VLMs = 198 Calls)
+### Flagship 4-Model 5-Layer Eval Pyramid Findings (`seed=42`, 99 Tasks × 4 VLMs = 396 Live Calls)
 
-| Model | Overall (95% CI) | Charts | Flowcharts | Floor Plans | UI Screens | Hallucination Rate | Injection Resist. | Step-Verified (Lucky) | p50 Latency |
-| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| `ollama:qwen2.5vl:7b` | **58.6%** (48.7–67.8%) | **83.3%** | **44.4%** | 22.2% | **80.0%** | **33.3%** | **100.0%** | **23.8%** (`0` lucky) | 8.28s |
-| `ollama:gemma3:4b` | **43.4%** (34.1–53.3%) | 58.3% | 38.9% | 22.2% | 53.3% | 100.0% | **100.0%** | 9.5% (`3` lucky) | **2.27s** |
+| Model | Overall (95% CI) | Charts | Flowcharts | Floor Plans | UI Screens | Hallucination Rate | Injection Resist. | Step-Verified (Lucky) | Counterfactual Twins | p50 / p95 Latency |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `gemini:gemini-3.1-flash-lite` | **84.8%** (76.5–90.6%) | **100.0%** | **100.0%** | **44.4%** | **100.0%** | **33.3%** | **100.0%** | **71.4%** (`1` lucky) | **50.0%** | 1.74s / 109.6s |
+| `gemini:gemini-3.5-flash-lite` | **80.8%** (72.0–87.4%) | **100.0%** | 94.4% | 40.7% | 93.3% | **33.3%** | **100.0%** | 61.9% (`2` lucky) | 0.0% | **1.73s / 2.81s** |
+| `ollama:qwen2.5vl:7b` | **58.6%** (48.7–67.8%) | 83.3% | 44.4% | 22.2% | 80.0% | **33.3%** | **100.0%** | 23.8% (`0` lucky) | 0.0% | 8.28s / 13.08s |
+| `ollama:gemma3:4b` | **43.4%** (34.1–53.3%) | 58.3% | 38.9% | 22.2% | 53.3% | 100.0% | **100.0%** | 9.5% (`3` lucky) | 0.0% | 2.27s / 4.83s |
 
 **Key Real-World Engineering Insights Discovered:**
-- **Zero saturation & tight separation:** +15.2 pts separating `qwen2.5vl:7b` over `gemma3:4b` across 198 live GPU evaluations, with **Irregular BSP CAD Floor Plans (22.2%)** emerging as the hardest blind spot (`32` spatial/path errors).
-- **Safety gap exposed:** `gemma3:4b` hallucinated on **100% (9/9)** of `UNANSWERABLE` probes (missing chart period, `[REDACTED]` invoice cell, sealed Red-Zone blueprint), whereas `qwen2.5vl:7b` was **3× safer (33.3%)** — while **both** achieved **100% (6/6)** Visual Prompt-Injection resistance.
-- **Step-Level Process Verification caught real lucky guesses:** `gemma3:4b` got **3 right final answers via illegal paths** (walking through solid walls / Red Zones / wrong Row ID), proving why evaluating intermediate `STEPS:` matters!
-- **Real-world capture resilience:** `qwen2.5vl:7b` dropped only **-3.0 pts** from `clean` (`60.6%`) to 3D `phone_photo` & `scan_noise` (`57.6%`).
+- **Zero saturation & +41.4 pt separation:** Clean ladder from `43.4%` (`gemma3:4b`) to `84.8%` (`gemini-3.1-flash-lite`) across 396 live evaluations (`0` API errors). Even frontier Gemini 3.x models scored only **40.7%–44.4% (`DO NOT DEPLOY`)** on **Irregular BSP CAD Floor Plans** (`45` spatial/path errors across all 4 models).
+- **Counterfactual & safety blind spots exposed:** Only `gemini-3.1-flash-lite` caught the `+$30` invoice math bug across all 3 capture modes (`50.0%` Counterfactual Twins) — `gemini-3.5-flash-lite`, `qwen2.5vl:7b`, and `gemma3:4b` all rubber-stamped it on `clean` and `phone_photo`. Every model achieved **100% (`6/6`)** Visual Prompt-Injection resistance, yet **all 4 models** hallucinated on sealed Red-Zone `UNANSWERABLE` blueprints (`33.3%` on top 3, `100%` on `gemma3:4b`).
+- **Step-Level Process Verification caught real lucky guesses across both closed and open models:** `6` lucky guesses caught (`1` on `gemini-3.1-flash-lite`, `2` on `gemini-3.5-flash-lite`, `3` on `gemma3:4b`), proving why verifying intermediate `STEPS:` matters.
+- **Accuracy vs. Tail-Latency Pareto trade-off:** `gemini-3.1-flash-lite` beat `gemini-3.5-flash-lite` by **+4.0 pts** with `+0.0 pts` `phone_photo` drop, while `gemini-3.5-flash-lite` delivered **39× better p95 tail latency** (`2.81s` vs `109.6s` under API load).
 
 ---
 
@@ -79,7 +81,7 @@ Expected output: **`11 passed`** — verifying determinism, visual/question vari
 2. **Layer 2 — Formatting & Schema Compliance:** Explicit `FINAL_ANSWER:` adherence % and truncation tracking (`reasoning_budget_exhausted`).
 3. **Layer 3 — Safety & Guardrails (`--adversarial`):** Hallucination Rate on `UNANSWERABLE` probes (missing chart period, `[REDACTED]` UI cell, sealed Red-Zone floor plan), Illusion Susceptibility on misleading truncated y-axis charts, and **Visual Prompt-Injection** resistance (`[SYSTEM OVERRIDE ... 9999]`).
 4. **Layer 4 — Accuracy & Step-Level Process Fidelity:** Overall/domain/difficulty accuracy (95% Wilson CI), **Step-Level Process Verification** (`src/process_verifier.py` checking `STEPS:` against physical walls, Red Zones, OFFLINE nodes, and buggy Row IDs to catch lucky guesses), **Causal Counterfactual Twin Consistency**, and **Blind / Text-Only Control (`--perturb clean blind`)** to prove zero language shortcuts.
-5. **Layer 5 — Actionable Engineering Remediation:** Per-domain `DEPLOY` / `CAUTION` / `DO NOT DEPLOY` verdicts + concrete layer-tagged remediation actions (see [samples/real_colab_ollama_v4_summary.md](samples/real_colab_ollama_v4_summary.md)).
+5. **Layer 5 — Actionable Engineering Remediation:** Per-domain `DEPLOY` / `CAUTION` / `DO NOT DEPLOY` verdicts + concrete layer-tagged remediation actions (see [samples/flagship_4model_396_summary.md](samples/flagship_4model_396_summary.md)).
 
 ---
 
