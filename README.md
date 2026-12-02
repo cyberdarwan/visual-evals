@@ -201,24 +201,26 @@ visual-evals/
 │   ├── schema.py                   # VisualTask, ModelPrediction, GradeResult dataclasses
 │   ├── sanity.py                   # Automated image & schema quality gates
 │   ├── oracle.py                   # Independent scene-graph ground-truth verifier
-│   ├── perturb.py                  # Deterministic JPEG compression & scan-noise engine
-│   ├── cache.py                    # SHA-256 content-addressed prediction cache
-│   ├── evaluator.py                # VLM runner, USD cost estimator, deterministic grader
-│   ├── analyzer.py                 # 95% Wilson CI, p50/p95 latency, robustness drop, baseline diff
-│   ├── reporter.py                 # JSONL traces, Markdown summary, offline SVG HTML dashboard
+│   ├── adversarial.py              # UNANSWERABLE, Counterfactual Twins & Visual Prompt-Injection probes
+│   ├── process_verifier.py         # Step-level STEPS: verification catching lucky guesses
+│   ├── perturb.py                  # Deterministic JPEG, scan_noise, 3D phone_photo & blind control engine
+│   ├── cache.py                    # SHA-256 content-addressed prediction cache (max_tokens-isolated)
+│   ├── evaluator.py                # VLM runner, USD cost estimator, deterministic grader & checkpointing
+│   ├── analyzer.py                 # 95% Wilson CI, p50/p95 latency, 5-Layer Pyramid, robustness & baseline diff
+│   ├── reporter.py                 # JSONL traces, Markdown summary, compact offline SVG HTML dashboard
 │   ├── domains/                    # Pluggable visual task generators (@register_domain)
 │   │   ├── base.py                 # DomainGenerator base class & plugin registry
-│   │   ├── charts.py               # Financial & business charts (4 chart types + SLA Target line)
-│   │   ├── flowcharts.py           # System DAGs (LR/TB, decision badges, OFFLINE pathfinding)
-│   │   ├── floorplans.py           # 2D architectural blueprints (door arcs, compass, Red Zones)
-│   │   └── ui_screens.py           # SaaS billing dashboards (sidebar, math/badge/overlap/clipped QA)
+│   │   ├── charts.py               # Financial & business charts (dual-panel, SLA Target, truncated y-axis)
+│   │   ├── flowcharts.py           # Cloud swimlane DAGs & conditional decision-diamond flowcharts
+│   │   ├── floorplans.py           # Irregular BSP 2D CAD blueprints (door arcs, compass, Red Zones)
+│   │   └── ui_screens.py           # SaaS billing tables, executive dashboards & checkout modals
 │   └── models/                     # VLM API adapters
-│       ├── base.py                 # Standardized prompt & FINAL_ANSWER extractor
+│       ├── base.py                 # Standardized prompt & FINAL_ANSWER / STEPS extractor
 │       ├── mock_vlm.py             # Offline deterministic mock VLMs
-│       ├── gemini_vlm.py           # Google Gemini SDK adapter
-│       └── openai_compat.py        # OpenAI / OpenRouter / Groq compatible adapter
+│       ├── gemini_vlm.py           # Google Gemini SDK adapter (429-aware cooldown)
+│       └── openai_compat.py        # OpenAI / OpenRouter / Groq / local Ollama compatible adapter
 └── tests/
-    └── test_factory.py             # 8-test automated pytest validation suite
+    └── test_factory.py             # 11-test automated pytest validation suite
 ```
 
 ### Extending with a New Visual Domain
@@ -229,4 +231,14 @@ Because domains are pluggable via `@register_domain`, adding a 5th domain (e.g.,
 ## Tool & Model Disclosures
 - **Image & Ground-Truth Generation:** 100% deterministic Python (`matplotlib`, `Pillow`, `networkx`, `numpy`). No text-to-image diffusion models are used, guaranteeing \$0 rendering cost and mathematically exact ground truth verified by `src/oracle.py`.
 - **Grading:** 100% deterministic rule-based Python grading (no LLM-as-a-Judge variance).
-- **VLM APIs:** Official `google-genai` SDK and `openai` SDK (supporting OpenAI, OpenRouter, and Groq).
+- **VLM APIs:** Official `google-genai` SDK (`gemini-3.1-flash-lite`, `gemini-3.5-flash-lite`) and OpenAI-compatible SDK (`ollama:qwen2.5vl:7b`, `ollama:gemma3:4b`, plus OpenAI, OpenRouter, and Groq).
+
+---
+
+## Roadmap & Future Work (Post-Hackathon)
+Guided directly by what our 396-call, 4-model evaluation uncovered:
+- **Frontier De-Saturation (`extreme` tier):** Because Gemini 3.x reached `93–100%` on standard Charts, Flowcharts, and UI Screens, add an `extreme` difficulty tier (25-row tables with footnotes, unlabeled dual-axis charts, cyclic state-machine flowcharts) and **adaptive difficulty escalation** that dials up complexity until a model drops below 80%.
+- **Multi-Image Cross-Document Reasoning:** Compare 2–3 images per task (e.g., Purchase Order vs. Invoice discrepancy checks, or Floor Plan v1 vs. v2 renovation diffs).
+- **UI Grounding & Click-Coordinate Evaluation:** Score `(x, y)` click coordinates and bounding-box IoU against the Oracle DOM scene graph for computer-use agents.
+- **Hybrid Real + Synthetic Datasets & Multi-Seed Averaging:** Ingest anonymized customer production screenshots alongside programmatic suites, with multi-seed (`--seeds 42 43 44`) `mean ± std` reporting and larger configurable adversarial slices (`--adversarial-count`).
+- **GitHub Actions CI PR Bot:** Automatically run `configs/quick_smoke.yaml` on model/prompt PRs and post the 5-Layer Eval Pyramid diff + `DEPLOY / DO NOT DEPLOY` verdict directly on the PR.
